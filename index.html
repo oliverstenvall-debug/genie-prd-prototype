@@ -1,0 +1,2045 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Genie Agent: Separating Accuracy Gains from Benchmark Changes</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #11171c;
+  --bg-2: #1f272d;
+  --bg-3: #273038;
+  --bg-hover: #181f25;
+  --border: #38424c;
+  --border-2: #2a333b;
+  --divider: #222a30;
+  --text: #e8eef3;
+  --text-2: #a4afb9;
+  --text-3: #808c97;
+  --text-4: #5f6e78;
+  --blue: #4299e0;
+  --blue-hover: #5aa8e8;
+  --on-blue: #0b1724;
+  --link: #5aa2de;
+  --blue-bg: #13263a;
+  --blue-border: #25496b;
+  --blue-text: #9ccbf2;
+  --nav-on-bg: #27333f;
+  --nav-on-text: #8ec8f6;
+  --green: #4cb373;
+  --green-bg: #14221b;
+  --green-border: #24492f;
+  --green-text: #bfe9c6;
+  --red: #ee6b63;
+  --red-bg: #2c181a;
+  --red-border: #5a2b2d;
+  --red-text: #f6aaa5;
+  --red-row: #1b1517;
+  --amber: #f0ad45;
+  --amber-bg: #28200f;
+  --amber-border: #5a4419;
+  --amber-text: #efd4a0;
+  --indigo-bg: #151638;
+  --indigo-text: #dcd8ff;
+  --code-bg: #1f272d;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg-2); color: var(--text); overflow: hidden;
+  font: 13px/20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; }
+svg { flex: none; }
+h2, h3 { margin: 0; }
+.muted { color: var(--text-3); }
+.app { display: grid; grid-template-columns: 208px minmax(0, 1fr); grid-template-rows: 48px minmax(0, 1fr); height: 100vh; }
+
+/* Global header */
+.gh { grid-column: 1 / -1; position: relative; display: flex; align-items: center; gap: 6px; padding: 0 14px 0 10px; }
+.gh-icon { width: 32px; height: 32px; display: grid; place-items: center; color: var(--text-2); border-radius: 4px; }
+.brand { display: flex; align-items: center; gap: 7px; margin-left: 6px; }
+.wordmark { font-size: 18px; font-weight: 600; letter-spacing: -.025em; color: #e5ebf0; line-height: 1; }
+.gsearch {
+  position: absolute; left: 50%; top: 8px; transform: translateX(-50%); width: 572px; height: 32px; border: 1px solid var(--border);
+  border-radius: 4px; background: var(--bg); display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--text-2);
+}
+.gsearch span { flex: 1; color: #9aa6ae; }
+.gsearch kbd { font: 12px/1 inherit; font-family: inherit; color: var(--text-2); }
+.gh-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.trial { height: 28px; padding: 0 10px; border-radius: 4px; background: #22303c; color: #5ea6e2; display: flex; align-items: center; }
+.ws { display: flex; align-items: center; gap: 4px; color: var(--text); padding: 0 4px; }
+.genie-btn { width: 32px; height: 32px; border-radius: 6px; background: #422f38; display: grid; place-items: center; }
+.avatar { width: 26px; height: 26px; border-radius: 50%; background: #b45092; color: #ffe0fb; font-size: 13px; font-weight: 600; display: grid; place-items: center; }
+
+/* Sidebar */
+.side { overflow-y: auto; padding: 2px 8px 24px; }
+.new-btn { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 12px; border: none; border-radius: 6px; background: #312b2f; color: #f2eef2; font-weight: 500; margin: 2px 0 10px; }
+.new-btn svg { color: #f15153; }
+.nav-i { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 12px; border-radius: 4px; color: var(--text); white-space: nowrap; }
+.nav-i svg { color: var(--text-2); }
+.nav-i.on { background: var(--nav-on-bg); color: var(--nav-on-text); font-weight: 500; }
+.nav-i.on svg { color: var(--nav-on-text); }
+.nav-h { color: #98a2aa; padding: 16px 12px 4px; }
+
+/* Main panel */
+.main { background: var(--bg); border-radius: 8px; margin: 0 8px 8px 0; overflow-y: auto; overflow-x: hidden; position: relative; scrollbar-gutter: stable; }
+.page { padding: 14px 24px 72px; min-width: 960px; }
+.fade { animation: fadeUp 220ms ease both; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Genie space header */
+.sp-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 36px; }
+.sp-title { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; color: #f0f6fb; min-width: 0; }
+.sp-sep { color: var(--text-3); font-weight: 400; }
+.sp-actions { display: flex; align-items: center; gap: 8px; }
+.seg { display: flex; align-items: center; background: var(--bg-2); border-radius: 6px; padding: 2px; height: 32px; margin-right: 4px; }
+.seg-i { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 4px; color: var(--text-2); border: 1px solid transparent; }
+.seg-i.on { background: var(--bg); border-color: #3b4349; color: var(--text); }
+.icon-btn { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 4px; color: var(--text-2); background: none; border: none; cursor: pointer; transition: background 150ms, color 150ms; }
+.icon-btn:hover { background: var(--bg-2); color: var(--text); }
+.icon-btn:disabled { opacity: .35; cursor: default; background: none; }
+.icon-btn.sm { width: 28px; height: 28px; }
+
+/* Buttons */
+.btn {
+  height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 4px; background: transparent; color: var(--text);
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; transition: background 150ms, border-color 150ms, opacity 150ms;
+}
+.btn:hover { background: rgba(255, 255, 255, .04); border-color: #4a5662; }
+.btn svg { color: var(--text-2); }
+.btn.primary { background: var(--blue); border-color: var(--blue); color: var(--on-blue); font-weight: 500; }
+.btn.primary svg { color: var(--on-blue); }
+.btn.primary:hover { background: var(--blue-hover); border-color: var(--blue-hover); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn:disabled:hover { background: transparent; border-color: var(--border); }
+.btn.primary:disabled:hover { background: var(--blue); border-color: var(--blue); }
+.btn:focus-visible, .icon-btn:focus-visible, .chip:focus-visible, .tab:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.btn-icon { display: inline-grid; place-items: center; width: 14px; height: 14px; }
+.split { display: inline-flex; }
+.split .btn:first-child { border-radius: 4px 0 0 4px; }
+.split .btn.caret { border-radius: 0 4px 4px 0; margin-left: -1px; padding: 0 8px; }
+.spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(156, 203, 242, .28); border-top-color: var(--blue-text); animation: spin 700ms linear infinite; flex: none; }
+.link { background: none; border: none; padding: 0; color: var(--link); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-weight: 500; }
+.link:hover { text-decoration: underline; }
+
+/* Toolbar and tabs */
+.toolbar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 18px; }
+.tabs { display: flex; gap: 22px; border-bottom: 1px solid #333d45; margin-top: 4px; height: 38px; align-items: flex-end; }
+.tab { background: none; border: none; padding: 0 0 9px; font-size: 14px; font-weight: 600; color: #a0a8b1; cursor: pointer; position: relative; transition: color 150ms; }
+.tab:hover { color: var(--text); }
+.tab.on { color: #edf3f8; }
+.tab::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 2px; background: var(--blue); transform: scaleX(0); transition: transform 180ms var(--ease); }
+.tab.on::after { transform: scaleX(1); }
+.view { margin-top: 20px; }
+
+/* Data tables */
+.dt { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.dt th { text-align: left; font-weight: 600; color: #edf3f8; padding: 9px 12px; border-bottom: 1px solid #1d2328; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dt td { padding: 12px; border-bottom: 1px solid var(--divider); vertical-align: middle; transition: background 150ms; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dt tbody tr:hover td { background: var(--bg-hover); }
+.dt .cb { width: 44px; padding-right: 0; }
+.checkbox { display: inline-block; width: 16px; height: 16px; border: 1px solid #3b4349; border-radius: 3px; vertical-align: middle; }
+.lnk { color: var(--link); cursor: pointer; text-decoration: none; }
+.lnk:hover { text-decoration: underline; }
+.name-muted { color: var(--text-2); }
+.acc-v { font-weight: 600; font-variant-numeric: tabular-nums; }
+.rtag { font-size: 11.5px; font-weight: 500; padding: 0 6px; border-radius: 4px; background: var(--bg-3); color: var(--text-2); margin-left: 8px; line-height: 18px; display: inline-block; }
+.rtag.this { background: var(--blue-bg); color: var(--blue-text); }
+.empty { text-align: center; color: var(--text-3); padding: 32px 12px !important; white-space: normal !important; }
+.act { width: 52px; text-align: right; }
+tr.fresh .cw { animation: rowIn 260ms var(--ease); overflow: hidden; }
+@keyframes rowIn { from { max-height: 0; opacity: 0; } to { max-height: 40px; opacity: 1; } }
+tr.flash td { animation: flash 1600ms ease-out; }
+@keyframes flash { 0%, 30% { background: rgba(66, 153, 224, .12); } 100% { background: transparent; } }
+.pager { display: flex; justify-content: flex-end; align-items: center; gap: 22px; margin-top: 16px; }
+.pg { display: inline-flex; align-items: center; gap: 4px; color: var(--text-4); }
+.pg-size { display: inline-flex; align-items: center; justify-content: space-between; gap: 18px; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 4px; min-width: 120px; }
+
+/* Tags */
+.tag { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 4px; font-size: 13px; white-space: nowrap; border: 1px solid transparent; }
+.tag svg { margin-left: -2px; }
+.tag.indigo { background: var(--indigo-bg); color: var(--indigo-text); }
+.tag.green { background: var(--green-bg); color: var(--green-text); }
+.tag.green svg { color: var(--green); }
+.tag.blue { background: var(--blue-bg); color: var(--blue-text); }
+.tag.amber { background: var(--amber-bg); color: var(--amber); border-color: var(--amber-border); height: 18px; font-size: 11.5px; font-weight: 600; padding: 0 6px; }
+.st-Improved { background: var(--green-bg); color: var(--green-text); }
+.st-Regressed { background: var(--red-bg); color: var(--red-text); }
+.st-Unchanged { background: var(--bg-3); color: #c6ced5; }
+.st-Added { background: var(--blue-bg); color: var(--blue-text); }
+.st-Removed { background: transparent; color: var(--text-2); border-color: var(--border) !important; }
+.st-Edited { background: var(--amber-bg); color: #efcb8c; }
+.st-Notevaluated { background: transparent; color: var(--text-2); border: 1px dashed var(--border) !important; }
+.grade { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; white-space: nowrap; }
+.grade.good { color: #8fd9a3; }
+.grade.good svg { color: var(--green); }
+.grade.bad { color: var(--red-text); }
+.grade.bad svg { color: var(--red); }
+.grade.none { color: var(--text-4); font-weight: 400; }
+.flag { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 500; padding: 0 6px; line-height: 18px; border-radius: 4px; border: 1px solid var(--border); color: #c6ced5; }
+
+/* Slot and evaluation summary */
+.slot-inner { padding-bottom: 20px; transition: opacity 200ms ease, transform 200ms ease; }
+.slot-inner.enter { opacity: 0; transform: translateY(4px); }
+.es-card { border: 1px solid var(--border-2); border-radius: 8px; padding: 16px; background: var(--bg); }
+.es-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.es-title { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.es-meta { color: var(--text-3); margin-top: 2px; }
+.dot { color: var(--text-4); padding: 0 6px; }
+.progress { padding: 16px 18px 18px; }
+.prog-row { display: flex; align-items: center; gap: 10px; }
+.prog-title { font-weight: 600; }
+.prog-text { color: var(--text-3); }
+.prog-count { margin-left: auto; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.bar { height: 6px; background: var(--bg-3); border-radius: 999px; overflow: hidden; margin-top: 14px; }
+.bar i { display: block; height: 100%; width: 0; background: var(--blue); border-radius: 999px; }
+
+/* Stat tiles */
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.tile { background: var(--bg-2); border: 1px solid transparent; border-radius: 6px; padding: 12px 16px 14px; position: relative; }
+.tile.emph { border-color: #2c557a; box-shadow: inset 0 3px 0 var(--blue); }
+.tile.deemph { background: #182027; }
+.tile.deemph .big { color: var(--text-3); font-size: 24px; }
+.tile.deemph .delta { background: var(--bg-3); color: var(--text-2); }
+.tile.warn { background: var(--amber-bg); border-color: var(--amber-border); }
+.tile-label { font-weight: 600; color: var(--text-2); display: flex; align-items: center; gap: 6px; min-height: 20px; }
+.tile-value { display: flex; align-items: center; gap: 10px; margin-top: 6px; min-height: 40px; }
+.big { font-size: 30px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--text); }
+.big.na { font-size: 21px; font-weight: 500; color: var(--text-2); letter-spacing: -.01em; }
+.unit { font-size: 15px; font-weight: 500; color: var(--text-2); margin-left: -4px; white-space: nowrap; }
+.delta { font-size: 12.5px; font-weight: 600; padding: 1px 8px; border-radius: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.delta.up { background: var(--green-bg); color: #8fd9a3; }
+.delta.down { background: var(--red-bg); color: var(--red-text); }
+.delta.flat { background: var(--bg-3); color: var(--text-2); }
+.with-ov { margin-left: auto; font-size: 12px; color: var(--text-3); white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+.tile-sub { color: var(--text-2); margin-top: 6px; }
+.tile-sub2 { font-size: 12px; color: var(--text-3); margin-top: 1px; line-height: 18px; }
+.cov-bar { height: 6px; background: var(--bg-3); border-radius: 999px; overflow: hidden; margin-top: 8px; }
+.cov-bar i { display: block; height: 100%; background: var(--blue); border-radius: 999px; }
+.tile.warn .cov-bar { background: #3a2f17; }
+.tile.warn .cov-bar i { background: var(--amber); }
+
+/* Tooltip */
+.tip { position: relative; display: inline-grid; place-items: center; color: var(--text-3); cursor: help; }
+.tip:hover { color: var(--text); }
+.tip-body {
+  position: absolute; bottom: calc(100% + 8px); left: 50%; width: 270px; transform: translate(-50%, 4px); background: #2c3640; color: #f1f5f8;
+  font-size: 12px; font-weight: 400; line-height: 1.45; padding: 8px 10px; border-radius: 4px; opacity: 0; pointer-events: none;
+  transition: opacity 150ms, transform 150ms; z-index: 20; text-align: left; box-shadow: 0 6px 20px rgba(0, 0, 0, .4); white-space: normal;
+}
+.tip:hover .tip-body { opacity: 1; transform: translate(-50%, 0); }
+
+/* Alerts */
+.alert { display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px; border-radius: 4px; border: 1px solid; margin-top: 12px; line-height: 20px; }
+.alert .a-icon { flex: none; display: grid; place-items: center; height: 20px; }
+.alert .a-body { flex: 1; }
+.alert .a-action { flex: none; align-self: center; }
+.alert b { font-weight: 600; }
+.alert.warn { background: var(--amber-bg); border-color: var(--amber-border); color: var(--amber-text); }
+.alert.warn .a-icon { color: var(--amber); }
+.alert.info { background: #14212c; border-color: #284159; color: #cfe0ee; }
+.alert.info .a-icon { color: #6fb1e8; }
+.alert.ok { background: var(--green-bg); border-color: var(--green-border); color: var(--green-text); }
+
+/* Questions tab */
+.q-search { display: flex; align-items: center; gap: 8px; width: 330px; height: 32px; border: 1px solid #323942; border-radius: 4px; padding: 0 10px; color: var(--text-2); margin-bottom: 16px; }
+.q-search input { flex: 1; background: none; border: none; outline: none; color: var(--text); font: inherit; min-width: 0; }
+.q-search input::placeholder { color: #99a5b3; }
+.q-search:focus-within { border-color: var(--blue); }
+.qt td { vertical-align: top; white-space: normal; padding: 8px 12px; }
+.qt tbody tr:hover td { background: var(--bg-hover); }
+.qbox { background: var(--bg-2); border-radius: 4px; padding: 10px 12px; font: 13px/20px var(--mono); color: #d0d7dc; word-break: break-word; }
+.q-none { color: #949ea6; padding: 8px 4px; display: inline-block; }
+.q-code { background: var(--code-bg); border-radius: 4px; padding: 10px 12px; }
+.q-code .code { background: none; padding: 0; font: 13px/20px var(--mono); }
+.q-code .code .ln { padding: 0; }
+.more { background: none; border: none; color: var(--link); padding: 0; cursor: pointer; font: 13px/20px var(--mono); margin: 2px 0 0 16px; display: block; }
+.more:hover { text-decoration: underline; }
+.row-acts { display: flex; flex-direction: column; gap: 8px; opacity: 0; transition: opacity 150ms; }
+.qt tbody tr:hover .row-acts { opacity: 1; }
+.row-acts .icon-btn { background: #222d39; width: 30px; height: 30px; }
+
+/* Compare view */
+.back { background: none; border: none; padding: 2px 6px 2px 2px; margin-left: -4px; color: var(--text-2); display: inline-flex; align-items: center; gap: 2px; cursor: pointer; border-radius: 4px; transition: color 150ms, background 150ms; }
+.back:hover { color: var(--text); background: var(--bg-2); }
+.cmp-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 8px 0 16px; }
+.cmp-head h2 { font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.run-pair { display: flex; align-items: center; gap: 8px; }
+.sel { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 4px; color: var(--text); }
+.sel .sel-k { color: var(--text-3); }
+.sel svg { color: var(--text-2); }
+.vs { color: var(--text-4); font-size: 12px; }
+.filters { display: flex; align-items: center; gap: 8px; margin: 18px 0 12px; flex-wrap: wrap; }
+.flabel { font-size: 12px; color: var(--text-3); font-weight: 500; }
+.fsep { width: 1px; height: 20px; background: var(--border-2); margin: 0 6px; }
+.chip { height: 28px; padding: 0 10px; border-radius: 14px; border: 1px solid var(--border); background: transparent; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; color: var(--text-2); transition: background 150ms, border-color 150ms, color 150ms; }
+.chip:hover { background: rgba(255, 255, 255, .04); color: var(--text); }
+.chip .n { font-size: 12px; color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; }
+.chip .sw { width: 8px; height: 8px; border-radius: 50%; }
+.chip.on { background: var(--blue-bg); border-color: var(--blue); color: var(--blue-text); }
+.chip.on .n { color: var(--blue-text); }
+.sw-Regressed { background: var(--red); }
+.sw-Improved { background: var(--green); }
+.sw-Unchanged { background: #7c8792; }
+.sw-Added { background: var(--blue); }
+.sw-Removed { border: 1.5px solid #7c8792; }
+.sw-Edited { background: var(--amber); }
+.sw-Notevaluated { border: 1.5px dashed #7c8792; }
+.cmp tbody.swap { animation: fadeIn 180ms ease both; }
+.cmp td { white-space: normal; }
+tr.row { cursor: pointer; }
+tr.row.regressed td { background: var(--red-row); }
+tr.row.regressed:hover td { background: #22191b; }
+tr.row.regressed td:first-child { box-shadow: inset 3px 0 0 var(--red); }
+tr.row.selected td, tr.row.selected:hover td { background: #172533; }
+tr.row:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.q-text { color: var(--text); }
+.q-meta { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.q-sub { font-size: 12px; color: var(--text-3); }
+.chev { color: var(--text-4); text-align: right; width: 44px; }
+
+/* Drawer */
+.backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .42); opacity: 0; pointer-events: none; transition: opacity 200ms ease; z-index: 40; }
+.backdrop.open { opacity: 1; pointer-events: auto; }
+.drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; width: 800px; max-width: 100vw; background: var(--bg); border-left: 1px solid var(--border);
+  box-shadow: 0 0 48px rgba(0, 0, 0, .5); z-index: 50; display: flex; flex-direction: column;
+  transform: translateX(100%); visibility: hidden; pointer-events: none; transition: transform 220ms var(--ease), visibility 0s linear 220ms;
+}
+.drawer.open { transform: none; visibility: visible; pointer-events: auto; transition: transform 220ms var(--ease), visibility 0s; }
+.dr-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px 12px 24px; border-bottom: 1px solid var(--divider); flex: none; min-height: 57px; }
+.dr-pos { color: var(--text-3); }
+.dr-nav { margin-left: auto; display: flex; gap: 2px; }
+.dr-body { flex: 1; overflow-y: auto; padding: 20px 24px 84px; }
+.dr-body.swap { animation: fadeIn 160ms ease both; }
+.dr-q { font-size: 17px; font-weight: 600; line-height: 1.4; }
+.dr-flags { display: flex; gap: 8px; margin-top: 8px; }
+.was { font-size: 12.5px; color: var(--text-3); margin-top: 6px; }
+.cmp-line { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 7px 10px; border-radius: 4px; }
+.cmp-line.yes { background: #14212c; color: #b9d6ee; }
+.cmp-line.yes svg { color: #6fb1e8; }
+.cmp-line.no { background: var(--bg-2); color: var(--text-2); }
+.dr-sec { margin-top: 20px; }
+.dr-label { font-weight: 600; color: var(--text); margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+.note-box { background: var(--bg-2); border-radius: 4px; padding: 8px 12px; font: 12.5px/22px var(--mono); color: #d0d7dc; }
+.note-box.none { color: var(--text-4); font-family: inherit; }
+.sbs { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; row-gap: 8px; }
+.sbs > * { min-width: 0; }
+.col-head { display: flex; align-items: baseline; gap: 6px; font-weight: 600; color: var(--text); margin-bottom: -2px; }
+.col-head span { font-weight: 400; color: var(--text-3); }
+.code { font: 11.5px/1.65 var(--mono); background: var(--code-bg); border-radius: 4px; padding: 8px 0; color: #d4d4d4; }
+.code .ln { padding: 0 10px; white-space: pre-wrap; word-break: break-word; min-height: 1.65em; }
+.code .ln.chg { background: rgba(66, 153, 224, .16); box-shadow: inset 2px 0 0 var(--blue); }
+.code.empty { padding: 22px 12px; color: var(--text-4); font: 12.5px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; text-align: center; }
+.t-kw { color: #569cd6; }
+.t-fn { color: #dcdcaa; }
+.t-str, .t-id { color: #ce9178; }
+.t-num { color: #b5cea8; }
+.legend { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--text-3); display: flex; align-items: center; gap: 6px; }
+.legend i { width: 12px; height: 10px; border-radius: 2px; background: rgba(66, 153, 224, .22); box-shadow: inset 2px 0 0 var(--blue); }
+.same-note { color: var(--text-3); margin: -2px 0 8px; display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.gbox { border: 1px solid var(--border-2); border-radius: 4px; padding: 8px 12px; background: var(--bg-2); font-size: 12.5px; }
+.gbox.good { background: var(--green-bg); border-color: var(--green-border); }
+.gbox.bad { background: var(--red-bg); border-color: var(--red-border); }
+.g-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.g-k { font-weight: 600; color: var(--text); }
+.gbox p { margin: 4px 0 0; color: var(--text-2); line-height: 1.45; }
+.ov-box { margin-top: 16px; border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; }
+.ov-head { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.ov-box p { margin: 6px 0 0; color: var(--text-2); }
+.ov-box p.muted { color: var(--text-3); font-size: 12.5px; }
+
+/* Dialog */
+.dialog-wrap { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .55); opacity: 0; pointer-events: none; transition: opacity 180ms ease; z-index: 60; }
+.dialog-wrap.open { opacity: 1; pointer-events: auto; }
+.dialog { width: 760px; max-width: calc(100vw - 32px); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 24px 64px rgba(0, 0, 0, .55); transform: translateY(8px) scale(.985); transition: transform 200ms var(--ease); outline: none; }
+.dialog-wrap.open .dialog { transform: none; }
+.dlg-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 18px 16px 4px 24px; }
+.dlg-head h3 { font-size: 18px; font-weight: 600; line-height: 26px; }
+.dlg-sub { color: var(--text-3); margin-top: 2px; }
+.dlg-body { padding: 12px 24px 4px; }
+.dlg-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 18px 24px 20px; }
+.dlg-foot .left { margin-right: auto; }
+.share-row { display: flex; gap: 8px; }
+.share-input { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 32px; border: 1px solid var(--border); border-radius: 4px; padding: 3px 6px; }
+.p-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--bg-3); border-radius: 4px; padding: 1px 6px; color: var(--text); }
+.p-chip svg { color: var(--text-2); }
+.ph { color: #8a96a0; }
+.perm { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 4px; min-width: 112px; }
+.perm svg { color: var(--text-2); }
+.sh-label { display: flex; align-items: baseline; gap: 8px; font-weight: 600; margin: 20px 0 8px; }
+.sh-label span { font-weight: 400; color: var(--text-3); }
+.compact .tile { padding: 10px 12px 12px; }
+.compact .tile-value { min-height: 32px; margin-top: 4px; gap: 8px; flex-wrap: wrap; row-gap: 2px; }
+.compact .big { font-size: 24px; }
+.compact .big.na { font-size: 18px; }
+.compact .unit { font-size: 13px; }
+.compact .with-ov { margin-left: 0; }
+.compact .tile-sub { font-size: 12.5px; margin-top: 4px; }
+.compact .tip-body { width: 220px; }
+.reg-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.reg-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: rgba(0, 0, 0, .22); border: 1px solid var(--amber-border); border-radius: 4px; padding: 6px 10px; color: var(--text); }
+.reg-list li + li { margin-top: 6px; }
+.rg { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--text-3); }
+
+/* Toast */
+.toast {
+  position: fixed; top: 60px; right: 24px; transform: translateY(-6px); background: var(--bg-2); color: var(--text); border: 1px solid var(--border);
+  padding: 10px 14px; border-radius: 6px; display: flex; gap: 8px; align-items: center; opacity: 0; pointer-events: none;
+  transition: opacity 200ms ease, transform 200ms var(--ease); z-index: 85; box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+}
+.toast.show { opacity: 1; transform: none; }
+.toast svg { color: var(--green); }
+
+/* Demo controls */
+.demo { position: fixed; right: 16px; bottom: 16px; z-index: 90; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; transition: opacity 200ms ease; }
+.demo.hidden { opacity: 0; pointer-events: none; }
+.demo-toggle {
+  height: 30px; padding: 0 10px 0 12px; border-radius: 15px; background: var(--bg-2); border: 1px solid var(--border); box-shadow: 0 6px 18px rgba(0, 0, 0, .4);
+  display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 500; color: var(--text-2); cursor: pointer; transition: background 150ms;
+}
+.demo-toggle:hover { background: var(--bg-3); }
+.demo-toggle .k-badge { font-size: 11px; font-weight: 700; color: var(--blue-text); background: var(--blue-bg); border-radius: 4px; padding: 0 5px; line-height: 17px; }
+.demo-toggle .chevw { display: grid; transition: transform 180ms var(--ease); }
+.demo.open .demo-toggle .chevw { transform: rotate(180deg); }
+.demo-panel {
+  width: 290px; background: var(--bg-2); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 16px 40px rgba(0, 0, 0, .5); padding: 12px;
+  transform-origin: bottom right; transform: translateY(6px) scale(.98); opacity: 0; pointer-events: none; transition: opacity 180ms ease, transform 180ms var(--ease);
+}
+.demo.open .demo-panel { opacity: 1; transform: none; pointer-events: auto; }
+.demo-title { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); margin: 2px 4px 8px; }
+.demo-opt { width: 100%; display: grid; grid-template-columns: 16px 1fr; align-items: center; column-gap: 10px; padding: 7px 10px; border-radius: 6px; border: 1px solid transparent; background: none; text-align: left; cursor: pointer; transition: background 150ms, border-color 150ms; }
+.demo-opt + .demo-opt { margin-top: 2px; }
+.demo-opt:hover { background: var(--bg-3); }
+.demo-opt.active { background: var(--blue-bg); border-color: var(--blue-border); }
+.radio { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--border); transition: border 150ms; }
+.demo-opt.active .radio { border: 4.5px solid var(--blue); }
+.demo-name { font-weight: 500; }
+.demo-name b { color: var(--text-3); font-weight: 600; margin-right: 4px; }
+.demo-desc { font-size: 12px; color: var(--text-3); grid-column: 2; }
+.demo-foot { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 4px 2px; border-top: 1px solid var(--border-2); }
+.demo-hint { font-size: 11.5px; color: var(--text-3); line-height: 1.4; }
+
+/* Footer note */
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="genieGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6b5e"/><stop offset=".55" stop-color="#e2569c"/><stop offset="1" stop-color="#9b5cf2"/></linearGradient></defs></svg>
+<div class="app">
+  <header class="gh" id="gh"></header>
+  <nav class="side" id="side" aria-label="Workspace navigation"></nav>
+  <main class="main" id="main">
+    <div class="page" id="page">
+      <div class="sp-head" id="spHead"></div>
+      <div class="toolbar" id="toolbar"></div>
+      <div class="tabs" id="tabs"></div>
+      <div class="view" id="view"></div>
+    </div>
+  </main>
+</div>
+<div class="backdrop" id="drawerBackdrop" data-act="close-drawer"></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-label="Question details">
+  <div class="dr-head" id="drawerHead"></div>
+  <div class="dr-body" id="drawerBody"></div>
+</aside>
+<div class="dialog-wrap" id="dialogWrap"><div class="dialog" id="dialog" role="dialog" aria-modal="true" tabindex="-1"></div></div>
+<div class="toast" id="toast" role="status"></div>
+<div class="demo" id="demo"></div>
+
+<script>
+(function () {
+'use strict';
+
+/* Helpers */
+const $ = (s, r) => (r || document).querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
+const joinList = a => a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+const ppText = d => d > 0 ? '+' + d + ' pp' : d < 0 ? d + ' pp' : 'no change';
+const pctOf = (good, n) => n ? Math.round(100 * good / n) : null;
+const cls = s => s.replace(/\s+/g, '');
+const reflow = el => void el.offsetWidth;
+
+/* People shown in the UI (fictional; change ME to use your own name and email) */
+const ME = { name: 'Sam Lee', email: 'sam.lee@acme.com', initial: 'S' };
+const EMAILS = { 'You': ME.email, 'Maya Chen': 'maya.chen@acme.com', 'Jordan Lee': 'jordan.lee@acme.com', 'Priya Shah': 'priya.shah@acme.com' };
+const emailOf = n => EMAILS[n] || n;
+
+/* Icons */
+const I = (p, s, w) => '<svg width="' + (s || 16) + '" height="' + (s || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (w || 1.7) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
+const DOTS = (cx, cy) => '<circle cx="' + cx + '" cy="' + cy + '" r="1.7" fill="currentColor" stroke="none"/>';
+const ICON = {
+  sidebar: I('<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/>', 18),
+  logo: '<svg class="logo-mark" width="19" height="19" viewBox="0 0 40 40" aria-hidden="true"><g fill="#ff3621"><path d="M20 4L36 13L20 22L4 13Z"/><path d="M4 16L20 25L36 16V20L20 29L4 20Z"/><path d="M4 23L20 32L36 23V27L20 36L4 27Z"/></g></svg>',
+  search: I('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/>', 16),
+  apps: I(DOTS(6, 6) + DOTS(12, 6) + DOTS(18, 6) + DOTS(6, 12) + DOTS(12, 12) + DOTS(18, 12) + DOTS(6, 18) + DOTS(12, 18) + DOTS(18, 18), 18),
+  genie: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.4 6.1 6.1 2.4-6.1 2.4L12 19.5l-2.4-6.1L3.5 11l6.1-2.4z" fill="url(#genieGrad)"/><path d="M19 15.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="url(#genieGrad)"/></svg>',
+  plus: I('<path d="M12 5v14M5 12h14"/>', 16, 2),
+  chevD: I('<path d="M6 9l6 6 6-6"/>', 14),
+  chevL: I('<path d="M15 6l-6 6 6 6"/>', 14),
+  chevR: I('<path d="M9 6l6 6-6 6"/>', 14),
+  chevU: I('<path d="M6 15l6-6 6 6"/>', 14),
+  up: I('<path d="M6 15l6-6 6 6"/>', 16),
+  down: I('<path d="M6 9l6 6 6-6"/>', 16),
+  x: I('<path d="M6 6l12 12M18 6L6 18"/>', 16),
+  xs: I('<path d="M7 7l10 10M17 7L7 17"/>', 11),
+  workspace: I('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v16M12.5 8.5h4M12.5 12h4"/>'),
+  recents: I('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  catalog: I('<path d="M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7z"/><path d="M4.5 7.7L12 12l7.5-4.3M12 12v8.5"/>'),
+  jobs: I('<rect x="3.5" y="4" width="6" height="5" rx="1.2"/><rect x="14.5" y="15" width="6" height="5" rx="1.2"/><path d="M9.5 6.5h3.5a2 2 0 0 1 2 2V15"/>'),
+  compute: I('<path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.1 4.7 4.7 0 0 0 7 18.5z"/>'),
+  discover: I('<circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'),
+  market: I('<path d="M4.5 9.5l1.5-5h12l1.5 5"/><path d="M4.5 9.5h15v1a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0z"/><path d="M5.5 12.5v7h13v-7"/>'),
+  dash: I('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 10v10"/>'),
+  genieNav: I('<path d="M13 4.5H6A1.5 1.5 0 0 0 4.5 6v12A1.5 1.5 0 0 0 6 19.5h12a1.5 1.5 0 0 0 1.5-1.5v-7"/><path d="M18 3v5M15.5 5.5h5"/><path d="M8 15l2.5-3 2 2 2.5-3"/>'),
+  alerts: I('<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14z"/><path d="M10 20.5h4"/>'),
+  vprep: I('<rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2"/><path d="M13.5 7.25h4a2.5 2.5 0 0 1 2.5 2.5v.5M10.5 16.75h-4A2.5 2.5 0 0 1 4 14.25v-.5"/>'),
+  sqled: I('<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7.5 10l2.5 2-2.5 2M12 14.5h4"/>'),
+  queries: I('<path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5M9 12.5h6M9 16h4"/>'),
+  history: I('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><path d="M4.5 4.5V9H9"/><path d="M12 8v4.2l2.8 1.8"/>'),
+  wh: I('<ellipse cx="12" cy="6.5" rx="7" ry="2.5"/><path d="M5 6.5v11c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-11M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>'),
+  runs: I('<path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="M4 6.5l1.3 1.3L7.5 5.5M4 12l1.3 1.3L7.5 11M4 17.5l1.3 1.3 2.2-2.3"/>'),
+  ingest: I('<path d="M4 7h7a3 3 0 0 1 3 3v4a3 3 0 0 0 3 3h3"/><path d="M17 14l3 3-3 3"/><circle cx="5.5" cy="7" r="1.5"/>'),
+  play: I('<path d="M10 4l1.6 4.4L16 10l-4.4 1.6L10 16l-1.6-4.4L4 10l4.4-1.6z"/><path d="M17.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>'),
+  chat: I('<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5v-3.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5z"/>'),
+  eye: I('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>'),
+  bars: I('<path d="M4 20h16"/><path d="M6.5 16.5V10M10.5 16.5V5M14.5 16.5v-4M18.5 16.5V8"/>'),
+  edit: I('<path d="M12 4.5H6A1.5 1.5 0 0 0 4.5 6v12A1.5 1.5 0 0 0 6 19.5h12a1.5 1.5 0 0 0 1.5-1.5v-6"/><path d="M17.5 3.5l3 3-8 8H9.5v-3z"/>', 18),
+  historyLg: I('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><path d="M4.5 4.5V9H9"/><path d="M12 8v4.2l2.8 1.8"/>', 18),
+  gear: I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  lock: I('<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>', 15, 2),
+  kebab: I(DOTS(12, 5.5) + DOTS(12, 12) + DOTS(12, 18.5), 18),
+  playFill: '<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l14-8z" fill="currentColor"/></svg>',
+  trash: I('<path d="M4.5 6.5h15M9.5 6.5V4.5h5v2M6.5 6.5l1 13h9l1-13"/><path d="M10 10.5v6M14 10.5v6"/>', 18),
+  pencil: I('<path d="M15.5 4.5l4 4L9 19H5v-4z"/>', 17),
+  checkCircle: I('<circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.5 2.5 5-5.2"/>', 15),
+  xCircle: I('<circle cx="12" cy="12" r="8.5"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/>', 15),
+  check: I('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 14),
+  minus: I('<circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/>', 14),
+  info: I('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><path d="M12 7.6v.2"/>', 14),
+  infoMd: I('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><path d="M12 7.6v.2"/>', 16),
+  warn: I('<path d="M10.3 4L2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4"/><path d="M12 17v.2"/>', 16),
+  flag: I('<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>', 11),
+  flagMd: I('<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>', 15),
+  compare: I('<rect x="3.5" y="5" width="7" height="14" rx="1.5"/><rect x="13.5" y="5" width="7" height="14" rx="1.5"/>', 15),
+  arrowR: I('<path d="M5 12h14M13 6l6 6-6 6"/>', 13),
+  group: I('<circle cx="9" cy="8.5" r="3.3"/><path d="M2.8 19.5c1.1-3.3 3.4-4.8 6.2-4.8s5.1 1.5 6.2 4.8"/><circle cx="17" cy="9.5" r="2.6"/><path d="M16.4 14.6c2.2.2 3.8 1.5 4.8 4"/>', 14),
+  link: I('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', 15),
+  sliders: I('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', 15),
+  checkToast: I('<circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.5 2.5 5-5.2"/>', 16)
+};
+
+/* SQL highlighting (dark editor palette) and line diff */
+const KW = new Set(['SELECT', 'FROM', 'WHERE', 'JOIN', 'LEFT', 'ON', 'AND', 'OR', 'GROUP', 'BY', 'ORDER', 'LIMIT', 'AS', 'DESC', 'ASC', 'WITH', 'HAVING', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'DISTINCT', 'IS', 'NULL', 'NOT', 'INTERVAL', 'DATE', 'OVER', 'WINDOW', 'PARTITION', 'IN', 'TRUE', 'FALSE', 'DAYS', 'WEEKS']);
+const FN = new Set(['SUM', 'COUNT', 'AVG', 'MAX', 'MIN', 'ROUND', 'DATE_TRUNC', 'LAG', 'COALESCE', 'DATEDIFF', 'COUNT_IF', 'YEAR', 'UNIX_TIMESTAMP', 'MAX_BY', 'DATE_SUB', 'DAYOFWEEK', 'CURRENT_DATE', 'RANK']);
+function hl(line) {
+  const re = /(`[^`]*`)|('[^']*')|([A-Za-z_][A-Za-z0-9_]*)|(\d+(?:\.\d+)?)/g;
+  let out = '', last = 0, m;
+  while ((m = re.exec(line))) {
+    out += esc(line.slice(last, m.index));
+    if (m[1]) out += '<span class="t-id">' + esc(m[1]) + '</span>';
+    else if (m[2]) out += '<span class="t-str">' + esc(m[2]) + '</span>';
+    else if (m[3]) out += KW.has(m[3]) ? '<span class="t-kw">' + m[3] + '</span>' : FN.has(m[3]) ? '<span class="t-fn">' + m[3] + '</span>' : esc(m[3]);
+    else out += '<span class="t-num">' + m[4] + '</span>';
+    last = re.lastIndex;
+  }
+  return out + esc(line.slice(last));
+}
+function diffLines(a, b) {
+  const n = a.length, m = b.length;
+  const dp = [];
+  for (let i = 0; i <= n; i++) dp.push(new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) {
+    dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  }
+  const ak = new Array(n).fill(false), bk = new Array(m).fill(false);
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { ak[i] = bk[j] = true; i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) i++;
+    else j++;
+  }
+  return { a: ak.map(k => !k), b: bk.map(k => !k) };
+}
+
+/* Scenario data */
+const good = (sql, reason) => ({ sql: sql, grade: 'Good', reason: reason || 'Result matches ground truth.' });
+const bad = (sql, reason, override) => ({ sql: sql, grade: 'Bad', reason: reason, override: override || null });
+const ungraded = (sql, reason) => ({ sql: sql, grade: null, reason: reason });
+
+function build(def) {
+  const mk = (it, side) => {
+    const r = it[side];
+    if (!r) return null;
+    const base = { text: it.text, gt: it.gt, note: it.note || '' };
+    if (side === 'prev' && it.was) Object.assign(base, it.was);
+    return Object.assign({ id: it.id }, base, { sql: r.sql, grade: r.grade || null, reason: r.reason || '', override: r.override || null });
+  };
+  def.prevRun = def.prev ? Object.assign({}, def.prev, { questions: def.items.map(it => mk(it, 'prev')).filter(Boolean) }) : null;
+  def.currRun = Object.assign({}, def.curr, { questions: def.items.map(it => mk(it, 'curr')).filter(Boolean) });
+  return def;
+}
+
+/* Scenario A: My trial (Bakehouse sample data) */
+const A_GT1 = `SELECT
+  product,
+  SUM(totalPrice) AS total_sales
+FROM
+  samples.bakehouse.sales_transactions
+GROUP BY
+  product
+ORDER BY
+  total_sales DESC
+LIMIT
+  1`;
+const A_GT2 = `SELECT
+  \`product\`,
+  SUM(\`totalPrice\`) AS \`total_sales\`
+FROM
+  \`samples\`.\`bakehouse\`.\`sales_transactions\`
+GROUP BY
+  \`product\`
+ORDER BY
+  \`total_sales\` DESC
+LIMIT
+  1`;
+const A_GT3 = `WITH ranked_products AS (
+  SELECT
+    \`product\`,
+    SUM(\`totalPrice\`) AS \`total_sales\`,
+    RANK() OVER (
+      ORDER BY SUM(\`totalPrice\`) DESC
+    ) AS \`sales_rank\`
+  FROM \`samples\`.\`bakehouse\`.\`sales_transactions\`
+  GROUP BY \`product\`
+)
+SELECT \`product\`, \`total_sales\`
+FROM ranked_products
+WHERE \`sales_rank\` = 1`;
+const A_GT4 = `SELECT
+  product,
+  SUM(totalPrice) AS revenue
+FROM samples.bakehouse.sales_transactions
+GROUP BY product
+ORDER BY revenue DESC
+LIMIT 1`;
+const A_GT5 = `SELECT
+  MAX_BY(product, total_sales) AS top_product,
+  MAX(total_sales) AS total_sales
+FROM (
+  SELECT product, SUM(totalPrice) AS total_sales
+  FROM samples.bakehouse.sales_transactions
+  GROUP BY product
+)`;
+const A_GEN = `SELECT
+  \`product\`,
+  SUM(\`quantity\`) AS \`units_sold\`,
+  SUM(\`totalPrice\`) AS \`total_sales\`
+FROM
+  \`samples\`.\`bakehouse\`.\`sales_transactions\`
+GROUP BY
+  \`product\`
+ORDER BY
+  \`total_sales\` DESC`;
+const A_BAD = 'Correct product named, but extra rows and columns returned.';
+const A_NOTE = 'Assess whether the response correctly identifies the highest-selling product and its total revenue. Additional rows and columns are acceptable if the requested answer is correct and clearly identified.';
+
+/* Scenario B: Finance agent */
+const Q3 = `WHERE order_date >= DATE '2026-07-01'
+  AND order_date < DATE '2026-10-01'`;
+const B_SQL = {
+  b1: `SELECT SUM(gross_amount) AS gross_revenue
+FROM finance.orders
+${Q3}`,
+  b2gt: `SELECT COUNT(DISTINCT order_id) AS orders
+FROM finance.orders
+WHERE order_date >= DATE '2026-10-01'
+  AND order_date < DATE '2026-11-01'`,
+  b2: `SELECT COUNT(*) AS order_count
+FROM finance.orders
+WHERE order_date >= DATE '2026-10-01'
+  AND order_date < DATE '2026-11-01'`,
+  b3: `SELECT region,
+  SUM(gross_amount) AS gross_revenue
+FROM finance.orders
+WHERE order_date >= DATE '2026-01-01'
+GROUP BY region
+ORDER BY gross_revenue DESC
+LIMIT 1`,
+  b3old: `SELECT region,
+  SUM(gross_amount) AS revenue
+FROM finance.orders
+WHERE YEAR(order_date) = 2026
+GROUP BY region
+ORDER BY revenue DESC
+LIMIT 1`,
+  b4: `SELECT channel,
+  AVG(gross_amount) AS avg_order_value
+FROM finance.orders
+WHERE order_date >= DATE '2026-01-01'
+GROUP BY channel
+ORDER BY avg_order_value DESC`,
+  b5: `SELECT c.customer_name,
+  SUM(o.gross_amount) AS gross_revenue
+FROM finance.orders o
+JOIN finance.customers c
+  ON c.customer_id = o.customer_id
+WHERE o.order_date >= DATE '2026-01-01'
+GROUP BY c.customer_name
+ORDER BY gross_revenue DESC
+LIMIT 5`,
+  b6: `SELECT SUM(amount) AS marketing_spend
+FROM finance.expenses
+WHERE department = 'Marketing'
+  AND expense_date >= DATE '2026-10-01'
+  AND expense_date < DATE '2026-11-01'`,
+  b7gt: `SELECT COUNT(*) AS overdue_invoices
+FROM finance.invoices
+WHERE status <> 'paid'
+  AND due_date < CURRENT_DATE`,
+  b7: `SELECT COUNT(*) AS overdue_invoices
+FROM finance.invoices
+WHERE paid_date IS NULL
+  AND due_date < CURRENT_DATE`,
+  b8: `SELECT p.category,
+  SUM(o.discount_amount) AS total_discount
+FROM finance.orders o
+JOIN finance.products p
+  ON p.product_id = o.product_id
+WHERE o.order_date >= DATE '2026-01-01'
+GROUP BY p.category
+ORDER BY total_discount DESC`,
+  b9: `SELECT ROUND(100.0 * COUNT_IF(is_returned)
+  / COUNT(*), 1) AS return_rate_pct
+FROM finance.orders
+${Q3}`,
+  b10gt: `SELECT SUM(gross_amount - discount_amount)
+  AS net_revenue
+FROM finance.orders
+${Q3}`,
+  b10new: `SELECT SUM(gross_amount - discount_amount
+  - returned_amount) AS net_revenue
+FROM finance.orders
+${Q3}`,
+  b11gt: `WITH monthly AS (
+  SELECT DATE_TRUNC('month', order_date) AS month,
+    SUM(gross_amount) AS revenue
+  FROM finance.orders
+  WHERE order_date >= DATE '2026-01-01'
+  GROUP BY 1
+)
+SELECT month, revenue,
+  ROUND(100.0 * (revenue
+    / LAG(revenue) OVER (ORDER BY month) - 1),
+    1) AS growth_pct
+FROM monthly
+ORDER BY month`,
+  b11: `WITH monthly AS (
+  SELECT DATE_TRUNC('month', order_date) AS month,
+    COUNT(*) AS orders
+  FROM finance.orders
+  WHERE order_date >= DATE '2026-01-01'
+  GROUP BY 1
+)
+SELECT month, orders,
+  ROUND(100.0 * (orders
+    / LAG(orders) OVER (ORDER BY month) - 1),
+    1) AS growth_pct
+FROM monthly
+ORDER BY month`,
+  b12gt: `SELECT c.customer_name
+FROM finance.customers c
+LEFT JOIN finance.orders o
+  ON o.customer_id = c.customer_id
+  AND o.order_date >=
+    CURRENT_DATE - INTERVAL 90 DAYS
+WHERE o.order_id IS NULL`,
+  b12: `SELECT c.customer_name
+FROM finance.customers c
+JOIN finance.orders o
+  ON o.customer_id = c.customer_id
+GROUP BY c.customer_name
+HAVING MAX(o.order_date)
+  < CURRENT_DATE - INTERVAL 90 DAYS`,
+  b13gt: `SELECT DATE_TRUNC('month', order_date) AS month,
+  ROUND(100.0 * SUM(gross_amount - cost_amount)
+    / SUM(gross_amount), 1) AS gross_margin_pct
+FROM finance.orders
+WHERE order_date >= DATE '2025-01-01'
+  AND order_date < DATE '2026-01-01'
+GROUP BY 1
+ORDER BY 1`,
+  b13: `SELECT DATE_TRUNC('month', order_date) AS month,
+  ROUND(100.0 * SUM(gross_amount - cost_amount)
+    / SUM(gross_amount), 2) AS gross_margin_pct
+FROM finance.orders
+WHERE order_date >= DATE '2025-01-01'
+  AND order_date < DATE '2026-01-01'
+GROUP BY 1
+ORDER BY 1`,
+  b14gt: `SELECT ROUND(
+  SUM(CASE WHEN status <> 'paid'
+    THEN amount ELSE 0 END)
+  / SUM(amount) * 92, 1) AS dso_days
+FROM finance.invoices
+WHERE invoice_date >= DATE '2026-07-01'
+  AND invoice_date < DATE '2026-10-01'`,
+  b14: `SELECT ROUND(
+  (SELECT SUM(amount) FROM finance.invoices
+   WHERE status <> 'paid')
+  / SUM(gross_amount) * 92, 1) AS dso_days
+FROM finance.orders
+${Q3}`,
+  b15gt: `SELECT region,
+  SUM(CASE WHEN order_date >= DATE '2026-10-01'
+    THEN gross_amount END) AS q4_2026,
+  SUM(CASE WHEN order_date < DATE '2026-01-01'
+    THEN gross_amount END) AS q4_2025
+FROM finance.orders
+WHERE (order_date >= DATE '2025-10-01'
+    AND order_date < DATE '2026-01-01')
+  OR order_date >= DATE '2026-10-01'
+GROUP BY region`,
+  b15: `SELECT region,
+  SUM(CASE WHEN order_date >= DATE '2026-10-01'
+    THEN gross_amount END) AS this_quarter,
+  SUM(CASE WHEN order_date < DATE '2026-10-01'
+    THEN gross_amount END) AS last_quarter
+FROM finance.orders
+WHERE order_date >= DATE '2026-07-01'
+GROUP BY region`,
+  b16gt: `SELECT c.segment,
+  ROUND(AVG(DATEDIFF(i.paid_date,
+    i.invoice_date)), 1) AS avg_days_to_pay
+FROM finance.invoices i
+JOIN finance.customers c
+  ON c.customer_id = i.customer_id
+WHERE i.paid_date IS NOT NULL
+GROUP BY c.segment`,
+  b16: `SELECT c.segment,
+  ROUND(AVG(DATEDIFF(
+    COALESCE(i.paid_date, CURRENT_DATE),
+    i.invoice_date)), 1) AS avg_days_to_pay
+FROM finance.invoices i
+JOIN finance.customers c
+  ON c.customer_id = i.customer_id
+GROUP BY c.segment`,
+  b17gt: `SELECT p.category
+FROM finance.orders o
+JOIN finance.products p
+  ON p.product_id = o.product_id
+WHERE o.order_date >= DATE '2026-09-01'
+  AND o.order_date < DATE '2026-11-01'
+GROUP BY p.category
+HAVING SUM(CASE WHEN o.order_date
+    >= DATE '2026-10-01'
+    THEN o.gross_amount ELSE 0 END)
+  < SUM(CASE WHEN o.order_date
+    < DATE '2026-10-01'
+    THEN o.gross_amount ELSE 0 END)`,
+  b17: `SELECT p.product_name
+FROM finance.orders o
+JOIN finance.products p
+  ON p.product_id = o.product_id
+WHERE o.order_date >= DATE '2026-09-01'
+  AND o.order_date < DATE '2026-11-01'
+GROUP BY p.product_name
+HAVING SUM(CASE WHEN o.order_date
+    >= DATE '2026-10-01'
+    THEN o.gross_amount ELSE 0 END)
+  < SUM(CASE WHEN o.order_date
+    < DATE '2026-10-01'
+    THEN o.gross_amount ELSE 0 END)`,
+  b18gt: `SELECT ROUND(100.0 * (
+    SELECT SUM(amount) FROM finance.expenses
+    WHERE expense_type = 'opex'
+      AND expense_date >= DATE '2026-07-01'
+      AND expense_date < DATE '2026-10-01')
+  / SUM(gross_amount), 1) AS opex_pct
+FROM finance.orders
+${Q3}`,
+  b18: `SELECT ROUND(100.0 * (
+    SELECT SUM(amount) FROM finance.expenses
+    WHERE expense_date >= DATE '2026-07-01'
+      AND expense_date < DATE '2026-10-01')
+  / SUM(gross_amount), 1) AS opex_pct
+FROM finance.orders
+${Q3}`,
+  b19gt: `SELECT ROUND(100.0 * COUNT_IF(o26.customer_id
+    IS NULL) / COUNT(*), 1) AS churn_pct
+FROM (SELECT DISTINCT customer_id
+  FROM finance.orders
+  WHERE YEAR(order_date) = 2025) o25
+LEFT JOIN (SELECT DISTINCT customer_id
+  FROM finance.orders
+  WHERE YEAR(order_date) = 2026) o26
+  ON o26.customer_id = o25.customer_id`,
+  b19: `SELECT ROUND(100.0 * COUNT(DISTINCT CASE
+    WHEN is_returned THEN customer_id END)
+  / COUNT(DISTINCT customer_id), 1)
+  AS churn_pct
+FROM finance.orders
+WHERE YEAR(order_date) = 2026`,
+  b20gt: `SELECT DATE_TRUNC('week', order_date) AS week,
+  SUM(gross_amount) AS gross_revenue
+FROM finance.orders
+WHERE order_date >= DATE_TRUNC('week',
+  CURRENT_DATE) - INTERVAL 8 WEEKS
+GROUP BY 1
+ORDER BY 1`,
+  b20: `SELECT DATE_SUB(order_date,
+    DAYOFWEEK(order_date) - 1) AS week,
+  SUM(gross_amount) AS gross_revenue
+FROM finance.orders
+WHERE order_date >=
+  CURRENT_DATE - INTERVAL 56 DAYS
+GROUP BY 1
+ORDER BY 1`,
+  b21: `SELECT SUM(gross_amount - discount_amount
+  - returned_amount) AS net_revenue
+FROM finance.orders
+${Q3}`,
+  b22: `SELECT region,
+  SUM(gross_amount - discount_amount
+    - returned_amount) AS net_revenue
+FROM finance.orders
+${Q3}
+GROUP BY region
+ORDER BY net_revenue DESC`,
+  b23: `SELECT SUM(gross_amount - discount_amount
+  - returned_amount) AS net_revenue_mtd
+FROM finance.orders
+WHERE order_date >= DATE_TRUNC('month',
+  CURRENT_DATE)`,
+  b24: `SELECT channel,
+  SUM(gross_amount - discount_amount
+    - returned_amount) AS net_revenue
+FROM finance.orders
+WHERE order_date >= DATE '2026-01-01'
+GROUP BY channel
+ORDER BY net_revenue DESC
+LIMIT 1`,
+  b25: `SELECT
+  SUM(CASE WHEN order_date < DATE '2026-07-01'
+    THEN net END) AS q2_net_revenue,
+  SUM(CASE WHEN order_date >= DATE '2026-07-01'
+    THEN net END) AS q3_net_revenue
+FROM (
+  SELECT order_date, gross_amount
+    - discount_amount - returned_amount AS net
+  FROM finance.orders
+  WHERE order_date >= DATE '2026-04-01'
+    AND order_date < DATE '2026-10-01'
+)`
+};
+const same = (id, text, sql, prevR, currR, note) => ({ id: id, text: text, gt: sql, note: note, prev: prevR, curr: currR });
+
+/* Scenario C: Low coverage */
+const C_SQL = {
+  c1: `SELECT DISTINCT s.store_name
+FROM retail.inventory i
+JOIN retail.stores s ON s.store_id = i.store_id
+WHERE i.on_hand = 0
+  AND i.snapshot_date >= DATE '2026-11-16'
+  AND i.snapshot_date < DATE '2026-11-23'`,
+  c1old: `SELECT DISTINCT s.store_name
+FROM retail.inventory i
+JOIN retail.stores s ON s.store_id = i.store_id
+WHERE i.on_hand < 5
+  AND i.snapshot_date >= DATE '2026-11-16'
+  AND i.snapshot_date < DATE '2026-11-23'`,
+  c2gt: `SELECT ROUND(AVG((UNIX_TIMESTAMP(delivered_at)
+  - UNIX_TIMESTAMP(shipped_at)) / 3600), 1)
+  AS avg_delivery_hours
+FROM retail.shipments
+WHERE status = 'delivered'`,
+  c2: `SELECT ROUND(AVG((UNIX_TIMESTAMP(delivered_at)
+  - UNIX_TIMESTAMP(created_at)) / 3600), 1)
+  AS avg_delivery_hours
+FROM retail.shipments
+WHERE status = 'delivered'`,
+  c3gt: `SELECT s.store_name, SUM(sh.hours) AS hours
+FROM retail.shifts sh
+JOIN retail.stores s ON s.store_id = sh.store_id
+WHERE sh.status <> 'cancelled'
+  AND sh.shift_date >= DATE '2026-10-01'
+  AND sh.shift_date < DATE '2026-11-01'
+GROUP BY s.store_name`,
+  c3: `SELECT s.store_name, SUM(sh.hours) AS hours
+FROM retail.shifts sh
+JOIN retail.stores s ON s.store_id = sh.store_id
+WHERE sh.shift_date >= DATE '2026-10-01'
+  AND sh.shift_date < DATE '2026-11-01'
+GROUP BY s.store_name`,
+  e1: `SELECT sku, SUM(units) AS units_sold
+FROM retail.sales
+WHERE sale_date >= DATE '2026-10-01'
+  AND sale_date < DATE '2026-11-01'
+GROUP BY sku
+ORDER BY units_sold DESC
+LIMIT 10`,
+  e2old: `SELECT store_id,
+  SUM(cogs) / MAX_BY(inventory_value,
+    snapshot_date) AS turnover
+FROM retail.store_daily
+WHERE snapshot_date >= DATE '2026-01-01'
+GROUP BY store_id`,
+  e2new: `SELECT store_id,
+  SUM(cogs) / AVG(inventory_value) AS turnover
+FROM retail.store_daily
+WHERE snapshot_date >= DATE '2026-01-01'
+GROUP BY store_id`,
+  e3gt: `SELECT s.store_name
+FROM retail.shifts sh
+JOIN retail.labor_budget b
+  ON b.store_id = sh.store_id
+  AND b.month = DATE '2026-11-01'
+JOIN retail.stores s ON s.store_id = sh.store_id
+WHERE sh.shift_date >= DATE '2026-11-01'
+  AND sh.status <> 'cancelled'
+GROUP BY s.store_name, b.budget_hours
+HAVING SUM(sh.hours) > b.budget_hours`,
+  e3: `SELECT s.store_name
+FROM retail.timecards t
+JOIN retail.labor_budget b
+  ON b.store_id = t.store_id
+  AND b.month = DATE '2026-11-01'
+JOIN retail.stores s ON s.store_id = t.store_id
+WHERE t.work_date >= DATE '2026-11-01'
+GROUP BY s.store_name, b.budget_hours
+HAVING SUM(t.worked_hours) > b.budget_hours`,
+  e4old: `SELECT COUNT(*) AS late_shipments
+FROM retail.shipments
+WHERE delivered_at > promised_date`,
+  e4oldgen: `SELECT COUNT(*) AS late_shipments
+FROM retail.shipments
+WHERE status = 'late'`,
+  e4new: `SELECT COUNT(*) AS late_shipments
+FROM retail.shipments
+WHERE DATE(delivered_at) > promised_date
+  AND delivered_at >= DATE '2026-10-01'
+  AND delivered_at < DATE '2026-11-01'`,
+  n1: `SELECT store_id,
+  ROUND(100.0 * SUM(CASE WHEN reason = 'shrink'
+    THEN units ELSE 0 END)
+  / SUM(units), 2) AS shrinkage_pct
+FROM retail.inventory_adjustments
+WHERE adjusted_at >= DATE '2026-10-01'
+GROUP BY store_id`,
+  r1: `SELECT s.store_name, COUNT(*) AS open_tickets
+FROM retail.maintenance_tickets t
+JOIN retail.stores s ON s.store_id = t.store_id
+WHERE t.status = 'open'
+GROUP BY s.store_name
+HAVING COUNT(*) > 5`,
+  a1: `SELECT s.store_name, SUM(x.units) AS units
+FROM retail.sales x
+JOIN retail.stores s ON s.store_id = x.store_id
+WHERE x.promo_id = 'HOL26'
+GROUP BY s.store_name
+ORDER BY units DESC
+LIMIT 5`,
+  a2: `SELECT ROUND(100.0 * COUNT_IF(
+    DATE(delivered_at) <= promised_date)
+  / COUNT(*), 1) AS on_time_pct
+FROM retail.shipments
+WHERE delivered_at >= DATE '2026-11-16'
+  AND delivered_at < DATE '2026-11-23'`,
+  a3gt: `SELECT s.region,
+  ROUND(100.0 * SUM(x.returned_units)
+    / SUM(x.units), 1) AS return_rate_pct
+FROM retail.sales x
+JOIN retail.stores s ON s.store_id = x.store_id
+WHERE x.sale_date >= DATE '2026-01-01'
+GROUP BY s.region
+ORDER BY return_rate_pct DESC`,
+  a3: `SELECT s.region,
+  SUM(x.returned_units)
+    / COUNT(DISTINCT s.store_id) AS return_rate
+FROM retail.sales x
+JOIN retail.stores s ON s.store_id = x.store_id
+WHERE x.sale_date >= DATE '2026-01-01'
+GROUP BY s.region
+ORDER BY return_rate DESC`
+};
+
+/* Scenario D: First run */
+const D_SQL = {
+  d1: `SELECT s.supplier_name,
+  ROUND(AVG(DATEDIFF(po.received_date,
+    po.order_date)), 1) AS avg_lead_days
+FROM supply.purchase_orders po
+JOIN supply.suppliers s
+  ON s.supplier_id = po.supplier_id
+WHERE po.order_date >= DATE '2026-01-01'
+  AND po.received_date IS NOT NULL
+GROUP BY s.supplier_name
+ORDER BY avg_lead_days DESC
+LIMIT 10`,
+  d2: `SELECT COUNT(*) AS open_pos
+FROM supply.purchase_orders
+WHERE status IN ('open', 'partially_received')`,
+  d3gt: `SELECT s.supplier_name,
+  ROUND(100.0 * COUNT_IF(po.status = 'received'
+    AND po.received_date <= po.promised_date)
+  / COUNT(*), 1) AS on_time_pct
+FROM supply.purchase_orders po
+JOIN supply.suppliers s
+  ON s.supplier_id = po.supplier_id
+WHERE po.promised_date >= DATE '2026-07-01'
+  AND po.promised_date < DATE '2026-10-01'
+GROUP BY s.supplier_name`,
+  d3: `SELECT s.supplier_name,
+  ROUND(100.0 * COUNT_IF(
+    po.received_date <= po.promised_date)
+  / COUNT(*), 1) AS on_time_pct
+FROM supply.purchase_orders po
+JOIN supply.suppliers s
+  ON s.supplier_id = po.supplier_id
+WHERE po.promised_date >= DATE '2026-07-01'
+  AND po.promised_date < DATE '2026-10-01'
+GROUP BY s.supplier_name`,
+  d4: `SELECT i.sku, i.on_hand, r.reorder_point
+FROM supply.inventory i
+JOIN supply.reorder_rules r ON r.sku = i.sku
+WHERE i.snapshot_date = CURRENT_DATE
+  AND i.on_hand < r.reorder_point`,
+  d5: `SELECT SUM(freight_cost) AS freight_cost
+FROM supply.shipments
+WHERE ship_date >= DATE '2026-10-01'
+  AND ship_date < DATE '2026-11-01'`,
+  d6: `SELECT warehouse_id,
+  SUM(on_hand * unit_cost) AS inventory_value
+FROM supply.inventory
+WHERE snapshot_date = CURRENT_DATE
+GROUP BY warehouse_id
+ORDER BY inventory_value DESC`,
+  d7gt: `SELECT p.category,
+  ROUND(SUM(i.on_hand)
+    / (SUM(d.units) / 30.0), 1) AS days_of_supply
+FROM supply.inventory i
+JOIN supply.products p ON p.sku = i.sku
+JOIN supply.demand d ON d.sku = i.sku
+  AND d.demand_date >=
+    CURRENT_DATE - INTERVAL 30 DAYS
+WHERE i.snapshot_date = CURRENT_DATE
+GROUP BY p.category`,
+  d7: `SELECT p.category,
+  ROUND(SUM(i.on_hand)
+    / (SUM(d.units) / 7.0), 1) AS days_of_supply
+FROM supply.inventory i
+JOIN supply.products p ON p.sku = i.sku
+JOIN supply.demand d ON d.sku = i.sku
+  AND d.demand_date >=
+    CURRENT_DATE - INTERVAL 7 DAYS
+WHERE i.snapshot_date = CURRENT_DATE
+GROUP BY p.category`,
+  d8: `SELECT po_id, supplier_id, total_amount
+FROM supply.purchase_orders
+WHERE total_amount > 50000
+  AND approved_date >= DATE '2026-11-01'
+ORDER BY total_amount DESC`
+};
+
+const SCENARIOS = {
+  A: build({
+    key: 'A', label: 'My trial', hint: 'Reported up, comparable flat',
+    agent: { name: 'Bakehouse Sales Starter' },
+    group: 'Sales team',
+    prev: { at: 'Nov 25, 2026, 1:18 PM', by: 'You' },
+    curr: { at: 'Nov 27, 2026, 10:14 AM', by: 'You' },
+    older: [{ at: 'Nov 25, 2026, 12:47 PM', total: 4, good: 0, by: 'You' }],
+    items: [
+      same('a1', 'Which product generated the highest sales?', A_GT1, null,
+        good(A_GEN, 'Top product and its total revenue match ground truth. Extra rows and columns are allowed by the evaluation note.'), A_NOTE),
+      same('a2', 'Which product generates the highest sales volume?', A_GT2, bad(A_GEN, A_BAD), bad(A_GEN, A_BAD)),
+      same('a3', 'Which product ranks highest in sales?', A_GT3, bad(A_GEN, A_BAD), bad(A_GEN, A_BAD)),
+      same('a4', 'What is our top selling product?', A_GT4, bad(A_GEN, A_BAD), bad(A_GEN, A_BAD)),
+      same('a5', 'Which product brings in the most revenue?', A_GT5, bad(A_GEN, A_BAD), bad(A_GEN, A_BAD))
+    ]
+  }),
+  B: build({
+    key: 'B', label: 'Finance agent', hint: 'Reported up, comparable down',
+    agent: { name: 'Finance Agent', desc: 'Answers revenue, invoice and expense questions from finance tables' },
+    group: 'Finance analysts',
+    prev: { at: 'Nov 24, 2026, 5:08 PM', by: 'Maya Chen' },
+    curr: { at: 'Nov 27, 2026, 10:14 AM', by: 'You' },
+    older: [
+      { at: 'Nov 19, 2026, 9:42 AM', total: 20, good: 9, by: 'Maya Chen' },
+      { at: 'Nov 12, 2026, 2:15 PM', total: 18, good: 7, by: 'Maya Chen' }
+    ],
+    items: [
+      same('b1', 'What was total gross revenue in Q3 2026?', B_SQL.b1, good(B_SQL.b1), good(B_SQL.b1)),
+      { id: 'b2', text: 'How many orders did we receive in October 2026?', gt: B_SQL.b2gt,
+        prev: good(B_SQL.b2, 'Same result as ground truth. Each order appears once, so COUNT(*) matches.'),
+        curr: good(B_SQL.b2, 'Same result as ground truth. Each order appears once, so COUNT(*) matches.') },
+      { id: 'b3', text: 'Which region had the highest gross revenue this year?', gt: B_SQL.b3,
+        prev: good(B_SQL.b3old), curr: good(B_SQL.b3) },
+      same('b4', 'What is the average order value by sales channel this year?', B_SQL.b4, good(B_SQL.b4), good(B_SQL.b4)),
+      same('b5', 'List the top 5 customers by gross revenue in 2026.', B_SQL.b5, good(B_SQL.b5), good(B_SQL.b5)),
+      same('b6', 'How much did we spend on marketing in October 2026?', B_SQL.b6, good(B_SQL.b6), good(B_SQL.b6)),
+      { id: 'b7', text: 'How many invoices are currently overdue?', gt: B_SQL.b7gt,
+        prev: good(B_SQL.b7, 'Same result as ground truth. Unpaid invoices have no paid_date.'),
+        curr: good(B_SQL.b7, 'Same result as ground truth. Unpaid invoices have no paid_date.') },
+      same('b8', 'What is the total discount amount by product category this year?', B_SQL.b8, good(B_SQL.b8), good(B_SQL.b8)),
+      same('b9', 'What percentage of orders were returned in Q3 2026?', B_SQL.b9, good(B_SQL.b9), good(B_SQL.b9)),
+      { id: 'b10', text: 'What was net revenue last quarter, excluding returns?', gt: B_SQL.b10gt,
+        note: 'Excluding returns means returned_amount is left out of the calculation, not subtracted.',
+        prev: good(B_SQL.b10gt),
+        curr: bad(B_SQL.b10new, 'Subtracts returned_amount, but the question asks to leave returns out, so the total is 4.2% lower than ground truth.') },
+      { id: 'b11', text: 'What was month over month revenue growth in 2026?', gt: B_SQL.b11gt,
+        prev: bad(B_SQL.b11, 'Growth is computed on order count instead of revenue.'),
+        curr: bad(B_SQL.b11, 'Growth is computed on order count instead of revenue.') },
+      { id: 'b12', text: 'Which customers have not placed an order in the last 90 days?', gt: B_SQL.b12gt,
+        prev: bad(B_SQL.b12, 'Inner join drops customers who never ordered, so 38 customers are missing.'),
+        curr: bad(B_SQL.b12, 'Inner join drops customers who never ordered, so 38 customers are missing.') },
+      { id: 'b13', text: 'Show monthly gross margin for 2025.', gt: B_SQL.b13gt,
+        prev: bad(B_SQL.b13, 'Margins are rounded to 2 decimals instead of 1, so values do not match ground truth.'),
+        curr: bad(B_SQL.b13, 'Margins are rounded to 2 decimals instead of 1, so values do not match ground truth.',
+          { grade: 'Good', by: 'Priya Shah', on: 'Nov 27, 2026', note: 'Rounding difference only. The answer is correct.' }) },
+      { id: 'b14', text: 'What was days sales outstanding (DSO) for Q3 2026?', gt: B_SQL.b14gt,
+        prev: bad(B_SQL.b14, 'Divides receivables by all order revenue instead of invoiced sales, and includes receivables from every period.'),
+        curr: bad(B_SQL.b14, 'Divides receivables by all order revenue instead of invoiced sales, and includes receivables from every period.') },
+      { id: 'b15', text: 'Compare revenue this quarter to the same quarter last year, by region.', gt: B_SQL.b15gt,
+        prev: bad(B_SQL.b15, 'Compares with the previous quarter instead of the same quarter last year.'),
+        curr: bad(B_SQL.b15, 'Compares with the previous quarter instead of the same quarter last year.') },
+      { id: 'b16', text: 'What is the average time to pay an invoice, in days, by customer segment?', gt: B_SQL.b16gt,
+        prev: bad(B_SQL.b16, 'Includes unpaid invoices by treating today as the paid date.'),
+        curr: bad(B_SQL.b16, 'Includes unpaid invoices by treating today as the paid date.') },
+      { id: 'b17', text: 'Which product categories had lower revenue in October 2026 than in September 2026?', gt: B_SQL.b17gt,
+        prev: bad(B_SQL.b17, 'Returns individual products instead of product categories.'),
+        curr: bad(B_SQL.b17, 'Returns individual products instead of product categories.') },
+      { id: 'b18', text: 'What was operating expense as a percentage of revenue in Q3 2026?', gt: B_SQL.b18gt,
+        prev: bad(B_SQL.b18, 'Includes capital expenditures because it does not filter to operating expenses.'),
+        curr: bad(B_SQL.b18, 'Includes capital expenditures because it does not filter to operating expenses.') },
+      { id: 'b19', text: 'What was customer churn rate in 2026?', gt: B_SQL.b19gt,
+        note: 'A churned customer ordered in 2025 but not in 2026.',
+        prev: bad(B_SQL.b19, 'Treats customers with a returned order as churned instead of using the churn definition.'),
+        curr: bad(B_SQL.b19, 'Treats customers with a returned order as churned instead of using the churn definition.') },
+      { id: 'b20', text: 'Show weekly gross revenue for the last 8 weeks.', gt: B_SQL.b20gt,
+        note: 'Weeks start on Monday.',
+        prev: bad(B_SQL.b20, 'Weeks start on Sunday and the 56 day window starts mid week, so weekly totals differ.'),
+        curr: bad(B_SQL.b20, 'Weeks start on Sunday and the 56 day window starts mid week, so weekly totals differ.') },
+      same('b21', 'What was net revenue in Q3 2026?', B_SQL.b21, null, good(B_SQL.b21)),
+      same('b22', 'Show net revenue by region for last quarter.', B_SQL.b22, null, good(B_SQL.b22)),
+      same('b23', 'What is net revenue month to date?', B_SQL.b23, null, good(B_SQL.b23)),
+      same('b24', 'Which sales channel had the highest net revenue this year?', B_SQL.b24, null, good(B_SQL.b24)),
+      same('b25', 'How did net revenue change from Q2 to Q3 2026?', B_SQL.b25, null, good(B_SQL.b25),
+        'Returning both quarterly values or only the change is acceptable.')
+    ]
+  }),
+  C: build({
+    key: 'C', label: 'Low coverage', hint: 'Most questions changed',
+    agent: { name: 'Store Operations', desc: 'Answers inventory, shipment and staffing questions for retail stores' },
+    group: 'Store operations',
+    prev: { at: 'Nov 21, 2026, 1:30 PM', by: 'Jordan Lee' },
+    curr: { at: 'Nov 27, 2026, 10:14 AM', by: 'You' },
+    older: [{ at: 'Nov 14, 2026, 10:05 AM', total: 9, good: 3, by: 'Jordan Lee' }],
+    items: [
+      { id: 'c1', text: 'Which stores had a stockout last week?', gt: C_SQL.c1,
+        prev: bad(C_SQL.c1old, 'Counts low stock (under 5 units) as a stockout.'), curr: good(C_SQL.c1) },
+      { id: 'c2', text: 'What is the average delivery time from warehouse to store, in hours?', gt: C_SQL.c2gt,
+        prev: bad(C_SQL.c2, 'Measures from shipment creation instead of ship time.'),
+        curr: bad(C_SQL.c2, 'Measures from shipment creation instead of ship time.') },
+      { id: 'c3', text: 'How many staff hours were scheduled per store in October 2026?', gt: C_SQL.c3gt,
+        prev: bad(C_SQL.c3, 'Includes cancelled shifts.'), curr: bad(C_SQL.c3, 'Includes cancelled shifts.') },
+      { id: 'e1', text: 'What were the top 10 SKUs by units sold in October 2026?', gt: C_SQL.e1,
+        was: { text: 'Top 10 SKUs by units sold in October' },
+        prev: good(C_SQL.e1), curr: good(C_SQL.e1) },
+      { id: 'e2', text: 'What is inventory turnover by store this year?', gt: C_SQL.e2new,
+        was: { gt: C_SQL.e2old },
+        prev: good(C_SQL.e2old), curr: good(C_SQL.e2new) },
+      { id: 'e3', text: 'Which stores are over their labor budget this month?', gt: C_SQL.e3gt,
+        note: 'Compare scheduled hours, not worked hours, to budget_hours.', was: { note: '' },
+        prev: bad(C_SQL.e3, 'Uses worked hours from timecards instead of scheduled hours.'),
+        curr: bad(C_SQL.e3, 'Uses worked hours from timecards instead of scheduled hours.') },
+      { id: 'e4', text: 'How many shipments arrived late in October 2026?', gt: C_SQL.e4new,
+        was: { text: 'How many shipments arrived late?', gt: C_SQL.e4old },
+        prev: bad(C_SQL.e4oldgen, 'Relies on a status flag that is not set for every late shipment.'),
+        curr: good(C_SQL.e4new) },
+      { id: 'n1', text: 'What is the shrinkage rate by store this quarter?', gt: C_SQL.n1,
+        prev: good(C_SQL.n1), curr: ungraded(null, 'Skipped in this partial rerun, so there is no automated grade.') },
+      same('a1', 'Which stores sold the most units during the holiday promotion?', C_SQL.a1, null, good(C_SQL.a1),
+        'The holiday promotion is promo_id HOL26. Top 5 stores expected.'),
+      same('a2', 'What share of shipments were delivered on time last week?', C_SQL.a2, null, good(C_SQL.a2)),
+      { id: 'a3', text: 'Which regions have the highest return rate this year?', gt: C_SQL.a3gt,
+        prev: null, curr: bad(C_SQL.a3, 'Divides returned units by number of stores instead of units sold.') },
+      same('r1', 'List stores with more than 5 open maintenance tickets.', C_SQL.r1, good(C_SQL.r1), null)
+    ]
+  }),
+  D: build({
+    key: 'D', label: 'First run', hint: 'Nothing to compare yet',
+    agent: { name: 'Supply Chain Planning', desc: 'Answers supplier, purchase order and inventory questions' },
+    group: 'Supply chain planners',
+    prev: null,
+    curr: { at: 'Nov 27, 2026, 10:14 AM', by: 'You' },
+    older: [],
+    items: [
+      same('d1', 'Which suppliers had the longest average lead time this year?', D_SQL.d1, null, good(D_SQL.d1)),
+      same('d2', 'How many purchase orders are still open?', D_SQL.d2, null, good(D_SQL.d2)),
+      { id: 'd3', text: 'What was the on time delivery rate by supplier in Q3 2026?', gt: D_SQL.d3gt,
+        prev: null, curr: bad(D_SQL.d3, 'Counts partially received orders as on time.') },
+      same('d4', 'Which SKUs are below their reorder point today?', D_SQL.d4, null, good(D_SQL.d4)),
+      same('d5', 'What was total freight cost in October 2026?', D_SQL.d5, null, good(D_SQL.d5)),
+      same('d6', 'Which warehouses hold the most inventory value?', D_SQL.d6, null, good(D_SQL.d6)),
+      { id: 'd7', text: 'What is the average days of supply by product category?', gt: D_SQL.d7gt,
+        note: 'Use average daily demand over the last 30 days.',
+        prev: null, curr: bad(D_SQL.d7, 'Uses the last 7 days of demand instead of 30, as the evaluation note requires.') },
+      same('d8', 'List purchase orders over $50,000 approved this month.', D_SQL.d8, null, good(D_SQL.d8))
+    ]
+  })
+};
+
+/* Metrics: everything shown on screen is derived here */
+const COMPARABLE = ['Improved', 'Regressed', 'Unchanged'];
+const NOT_COMPARABLE = ['Edited', 'Added', 'Removed', 'Not evaluated'];
+const PRIORITY = { 'Regressed': 0, 'Improved': 1, 'Not evaluated': 2, 'Edited': 3, 'Added': 4, 'Removed': 5, 'Unchanged': 6 };
+
+function reported(run) {
+  const graded = run.questions.filter(q => q.grade);
+  const goodN = graded.filter(q => q.grade === 'Good').length;
+  return { total: run.questions.length, graded: graded.length, good: goodN, pct: pctOf(goodN, graded.length) };
+}
+
+function compute(sc) {
+  const prev = sc.prevRun, curr = sc.currRun;
+  const pm = new Map((prev ? prev.questions : []).map(q => [q.id, q]));
+  const cm = new Map(curr.questions.map(q => [q.id, q]));
+  const ids = curr.questions.map(q => q.id).concat(prev ? prev.questions.filter(q => !cm.has(q.id)).map(q => q.id) : []);
+  const rows = ids.map((id, order) => {
+    const p = pm.get(id) || null, c = cm.get(id) || null;
+    const changed = [];
+    let status;
+    if (p && c) {
+      if (p.text !== c.text) changed.push('wording');
+      if (p.gt !== c.gt) changed.push('ground truth SQL');
+      if (p.note !== c.note) changed.push('evaluation note');
+      if (changed.length) status = 'Edited';
+      else if (!p.grade || !c.grade) status = 'Not evaluated';
+      else if (p.grade === c.grade) status = 'Unchanged';
+      else status = c.grade === 'Good' ? 'Improved' : 'Regressed';
+    } else {
+      status = c ? 'Added' : 'Removed';
+    }
+    return { id: id, p: p, c: c, status: status, changed: changed, order: order, comparable: COMPARABLE.indexOf(status) >= 0 };
+  });
+  const rowById = {};
+  rows.forEach(r => { rowById[r.id] = r; });
+  const counts = {};
+  COMPARABLE.concat(NOT_COMPARABLE).forEach(k => { counts[k] = rows.filter(r => r.status === k).length; });
+
+  const repCurr = reported(curr);
+  const repPrev = prev ? reported(prev) : null;
+  const repDelta = repPrev ? repCurr.pct - repPrev.pct : null;
+
+  const comp = rows.filter(r => r.comparable);
+  const compN = comp.length;
+  const compPrevGood = comp.filter(r => r.p.grade === 'Good').length;
+  const compCurrGood = comp.filter(r => r.c.grade === 'Good').length;
+  const compOvGood = comp.filter(r => (r.c.override ? r.c.override.grade : r.c.grade) === 'Good').length;
+  const overrides = comp.filter(r => r.c.override).length;
+  const available = !!prev && compN > 0;
+  const compPrevPct = available ? pctOf(compPrevGood, compN) : null;
+  const compCurrPct = available ? pctOf(compCurrGood, compN) : null;
+  const compOvPct = available ? pctOf(compOvGood, compN) : null;
+  const compDelta = available ? compCurrPct - compPrevPct : null;
+
+  const union = rows.length;
+  const covPct = prev ? pctOf(compN, union) : null;
+  const low = available && compN / union < 0.5;
+  const divergent = available && !low && (Math.abs(repDelta - compDelta) >= 5 || repDelta * compDelta < 0);
+
+  const of = st => rows.filter(r => r.status === st);
+  const added = of('Added'), removed = of('Removed'), edited = of('Edited');
+  const sorted = rows.slice().sort((a, b) => PRIORITY[a.status] - PRIORITY[b.status] || a.order - b.order);
+
+  return {
+    prev: prev, curr: curr, rows: rows, rowById: rowById, sorted: sorted, counts: counts,
+    repCurr: repCurr, repPrev: repPrev, repDelta: repDelta,
+    compN: compN, compPrevGood: compPrevGood, compCurrGood: compCurrGood, compPrevPct: compPrevPct, compCurrPct: compCurrPct,
+    compDelta: compDelta, compOvPct: compOvPct, overrides: overrides, available: available,
+    union: union, covPct: covPct, low: low, divergent: divergent,
+    regressedRows: of('Regressed'),
+    addedGood: added.filter(r => r.c.grade === 'Good').length,
+    addedBad: added.filter(r => r.c.grade === 'Bad').length,
+    removedGood: removed.filter(r => r.p.grade === 'Good').length,
+    removedBad: removed.filter(r => r.p.grade === 'Bad').length,
+    editedUp: edited.filter(r => r.p.grade !== 'Good' && r.c.grade === 'Good').length,
+    editedDown: edited.filter(r => r.p.grade === 'Good' && r.c.grade !== 'Good').length
+  };
+}
+
+/* Copy generated from the metrics */
+const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const num = n => n <= 10 ? WORDS[n] : String(n);
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const countOf = (n, one, many) => num(n) + ' ' + (n === 1 ? one : (many || one + 's'));
+function notComparableParts(c, firstVerb, words) {
+  const parts = [];
+  [['Edited', 'edited'], ['Added', 'added'], ['Removed', 'removed'], ['Not evaluated', 'not evaluated']].forEach(pair => {
+    const n = c.counts[pair[0]];
+    if (!n) return;
+    const shown = words ? num(n) : String(n);
+    if (firstVerb && !parts.length) parts.push(shown + (n === 1 ? ' question was ' : ' questions were ') + pair[1]);
+    else parts.push(shown + ' ' + pair[1]);
+  });
+  return parts;
+}
+function driverSentence(c) {
+  const d = c.repDelta;
+  if (d === 0) return 'Reported accuracy did not change.';
+  const parts = [];
+  if (d > 0) {
+    if (c.addedGood) parts.push(countOf(c.addedGood, 'newly added question'));
+    if (c.removedBad) parts.push(countOf(c.removedBad, 'removed failing question'));
+    if (c.editedUp) parts.push(countOf(c.editedUp, 'edited question') + ' that now ' + (c.editedUp === 1 ? 'passes' : 'pass'));
+  } else {
+    if (c.addedBad) parts.push(countOf(c.addedBad, 'newly added failing question'));
+    if (c.removedGood) parts.push(countOf(c.removedGood, 'removed passing question'));
+    if (c.editedDown) parts.push(countOf(c.editedDown, 'edited question') + ' that now ' + (c.editedDown === 1 ? 'fails' : 'fail'));
+  }
+  const what = d > 0 ? 'The increase' : 'The drop';
+  return what + ' came from ' + (parts.length ? joinList(parts) : 'questions that were added, removed or edited') + '.';
+}
+function comparableSentence(c) {
+  const what = c.compDelta === 0 ? 'stayed at ' + c.compCurrPct + '%'
+    : (c.compDelta < 0 ? 'fell' : 'rose') + ' from ' + c.compPrevPct + '% to ' + c.compCurrPct + '%';
+  return 'Accuracy on the ' + countOf(c.compN, 'unchanged question') + ' ' + what + '.';
+}
+function explain(c) {
+  if (!c.prev) return { tone: 'info', title: 'First run.', body: 'Comparable accuracy is unavailable because there is no previous full run to compare against. It will appear after the next full run.' };
+  if (!c.available) return { tone: 'info', title: 'No overlap.', body: 'None of the ' + c.union + ' questions are unchanged between the two runs, so comparable accuracy is unavailable, not 0%.' };
+  if (c.low) return { tone: 'warn', title: 'Low coverage.', body: 'Only ' + c.compN + ' of ' + c.union + ' questions (' + c.covPct + '%) can be compared with the previous full run, so comparable accuracy is not a reliable signal yet. ' + cap(joinList(notComparableParts(c, true, true))) + '.' };
+  if (c.divergent) return { tone: 'warn', title: 'Benchmark composition changed.', body: driverSentence(c) + ' ' + comparableSentence(c) };
+  return { tone: 'ok', title: 'Scores agree.', body: 'Reported and comparable accuracy moved together. ' + comparableSentence(c) };
+}
+
+/* State */
+let state;
+let cmp;
+let runToken = 0;
+const S = () => SCENARIOS[state.sc];
+function freshState(sc, keep) {
+  return {
+    sc: sc, ran: false, running: false, justRan: false, justStarted: false, view: 'evaluations', filter: 'all', drawerId: null, dialog: false,
+    expanded: {}, qFilter: '', demoOpen: keep ? keep.demoOpen : false, demoHidden: keep ? keep.demoHidden : false
+  };
+}
+
+/* Render helpers */
+const tip = text => '<span class="tip" tabindex="0">' + ICON.info + '<span class="tip-body">' + text + '</span></span>';
+const deltaPill = d => '<span class="delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'flat') + '">' + ppText(d) + '</span>';
+const statusTag = st => '<span class="tag st-' + cls(st) + '">' + st + '</span>';
+function gradeBadge(g) {
+  if (!g) return '<span class="grade none">Not evaluated</span>';
+  return '<span class="grade ' + g.toLowerCase() + '">' + (g === 'Good' ? ICON.checkCircle : ICON.xCircle) + g + '</span>';
+}
+const gradeCell = q => q ? gradeBadge(q.grade) : '<span class="grade none">Not in run</span>';
+const accText = (goodN, n) => pctOf(goodN, n) + '% (' + goodN + '/' + n + ')';
+const CHECKBOX = '<span class="checkbox"></span>';
+const TIP_REP = 'Share of graded questions in this run with an automated grade of Good. Includes questions that were added or edited since the previous run.';
+const TIP_COMP = 'Accuracy only on questions whose wording, ground truth SQL and evaluation note are unchanged between the two runs, using automated grades.';
+const TIP_COV = 'Comparable questions divided by all questions in either run.';
+
+/* Stat tiles */
+function tilesHTML(c) {
+  const r = c.repCurr;
+  const t1 = '<div class="tile">' +
+    '<div class="tile-label">Reported accuracy ' + tip(TIP_REP) + '</div>' +
+    '<div class="tile-value"><span class="big">' + r.pct + '%</span>' + (c.prev ? deltaPill(c.repDelta) : '<span class="delta flat">First run</span>') + '</div>' +
+    '<div class="tile-sub">' + r.good + ' of ' + r.graded + (r.graded < r.total ? ' graded' : '') + ' questions Good</div>' +
+    '<div class="tile-sub2">' + (c.prev ? 'Previous run: ' + c.repPrev.pct + '% (' + c.repPrev.good + ' of ' + c.repPrev.graded + ')' : 'No previous run') + '</div>' +
+    '</div>';
+  let t2;
+  if (!c.available) {
+    t2 = '<div class="tile">' +
+      '<div class="tile-label">Comparable accuracy ' + tip(TIP_COMP) + '</div>' +
+      '<div class="tile-value"><span class="big na">Unavailable</span></div>' +
+      '<div class="tile-sub">' + (c.prev ? 'No questions are unchanged between the two runs' : 'No previous full run to compare against') + '</div>' +
+      '<div class="tile-sub2">Shown once two runs share unchanged questions</div>' +
+      '</div>';
+  } else {
+    t2 = '<div class="tile ' + (c.low ? 'deemph' : 'emph') + '">' +
+      '<div class="tile-label">Comparable accuracy ' + tip(TIP_COMP) + '</div>' +
+      '<div class="tile-value"><span class="big">' + c.compCurrPct + '%</span>' + deltaPill(c.compDelta) +
+      (c.overrides ? '<span class="with-ov">With overrides: ' + c.compOvPct + '% ' + tip('Comparable accuracy if manual overrides replaced automated grades. ' + plural(c.overrides, 'override') + ' on unchanged questions.') + '</span>' : '') +
+      '</div>' +
+      '<div class="tile-sub">' + c.compCurrGood + ' of ' + c.compN + ' unchanged questions Good</div>' +
+      '<div class="tile-sub2">Previous run: ' + c.compPrevPct + '% (' + c.compPrevGood + ' of ' + c.compN + ')</div>' +
+      '</div>';
+  }
+  let t3;
+  if (!c.prev) {
+    t3 = '<div class="tile">' +
+      '<div class="tile-label">Coverage ' + tip(TIP_COV) + '</div>' +
+      '<div class="tile-value"><span class="big na">Unavailable</span></div>' +
+      '<div class="tile-sub">Needs a previous full run</div>' +
+      '<div class="tile-sub2">All ' + r.total + ' questions are new in this run</div>' +
+      '</div>';
+  } else {
+    const nc = notComparableParts(c, false);
+    t3 = '<div class="tile ' + (c.low ? 'warn' : '') + '">' +
+      '<div class="tile-label">Coverage ' + tip(TIP_COV) + (c.low ? ' <span class="tag amber">Low coverage</span>' : '') + '</div>' +
+      '<div class="tile-value"><span class="big">' + c.compN + ' of ' + c.union + '</span><span class="unit">questions (' + c.covPct + '%)</span></div>' +
+      '<div class="cov-bar"><i style="width:' + c.covPct + '%"></i></div>' +
+      '<div class="tile-sub2" style="margin-top:7px">' + (nc.length ? 'Not comparable: ' + nc.join(', ') : 'Every question is comparable') + '</div>' +
+      '</div>';
+  }
+  return '<div class="tiles">' + t1 + t2 + t3 + '</div>';
+}
+function bannerHTML(ex, action) {
+  const icon = ex.tone === 'warn' ? ICON.warn : ex.tone === 'ok' ? ICON.checkToast : ICON.infoMd;
+  return '<div class="alert ' + ex.tone + '"><span class="a-icon">' + icon + '</span><div class="a-body">' +
+    (ex.title ? '<b>' + ex.title + '</b> ' : '') + ex.body + '</div>' + (action ? '<span class="a-action">' + action + '</span>' : '') + '</div>';
+}
+
+/* Evaluations tab */
+function progressHTML() {
+  const n = S().currRun.questions.length;
+  return '<div class="slot-inner"><div class="es-card progress">' +
+    '<div class="prog-row"><span class="spin"></span><span class="prog-title">Running benchmarks</span>' +
+    '<span class="prog-text" id="progText">Generating SQL and grading answers</span>' +
+    '<span class="prog-count" id="progCount">0 of ' + n + ' questions</span></div>' +
+    '<div class="bar"><i id="progFill"></i></div></div></div>';
+}
+function summaryHTML() {
+  const c = cmp, ex = explain(c), reg = c.counts.Regressed;
+  const action = (ex.tone === 'warn' && reg) ? '<button class="link" data-act="compare" data-filter="Regressed">Review ' + plural(reg, 'regressed question') + ICON.chevR + '</button>' : '';
+  return '<div class="slot-inner"><div class="es-card">' +
+    '<div class="es-head"><div><div class="es-title">Evaluation summary</div>' +
+    '<div class="es-meta">This run ' + c.curr.at + '<span class="dot">·</span>' + (c.prev ? 'Compared with previous full run ' + c.prev.at + ' in Agent mode' : 'First run of this benchmark') + '</div></div>' +
+    '<button class="btn" data-act="compare"' + (c.prev ? '' : ' disabled title="Available after the next full run"') + '>' + ICON.compare + 'Compare evaluations</button></div>' +
+    tilesHTML(c) + bannerHTML(ex, action) +
+    '</div></div>';
+}
+function slotHTML() {
+  if (state.running) return progressHTML();
+  if (state.ran) return summaryHTML();
+  return '';
+}
+function runsList() {
+  const sc = S(), c = cmp, list = [];
+  if (state.running) list.push({ at: sc.currRun.at, by: sc.currRun.by, running: true, fresh: state.justStarted });
+  else if (state.ran) list.push({ at: sc.currRun.at, by: sc.currRun.by, good: c.repCurr.good, graded: c.repCurr.graded, link: !!sc.prevRun, tag: 'This run', tagCls: 'this', flash: state.justRan });
+  if (sc.prevRun) list.push({ at: sc.prevRun.at, by: sc.prevRun.by, good: c.repPrev.good, graded: c.repPrev.graded, tag: state.ran ? 'Previous run' : '' });
+  sc.older.forEach(o => list.push({ at: o.at, by: o.by, good: o.good, graded: o.total }));
+  return list;
+}
+function runsRowsHTML() {
+  const list = runsList(), n = S().currRun.questions.length;
+  if (!list.length) return '<tr><td colspan="8" class="empty">No evaluations yet. Click Run all benchmarks to create the first evaluation.</td></tr>';
+  return list.map(r => {
+    const w = s => r.fresh ? '<div class="cw">' + s + '</div>' : s;
+    const name = r.running
+      ? '<span class="name-muted">' + r.at + '</span>'
+      : '<a class="lnk"' + (r.link ? ' data-act="compare"' : '') + '>' + r.at + '</a>' + (r.tag ? '<span class="rtag ' + (r.tagCls || '') + '">' + r.tag + '</span>' : '');
+    const status = r.running ? '<span class="tag blue"><span class="spin"></span>Running</span>' : '<span class="tag green">' + ICON.checkCircle + 'Completed</span>';
+    const acc = r.running ? '<span class="muted" id="rowProg">0/' + n + '</span>' : '<span class="acc-v">' + accText(r.good, r.graded) + '</span>';
+    return '<tr class="' + (r.fresh ? 'fresh' : '') + (r.flash ? ' flash' : '') + '">' +
+      '<td class="cb">' + w(CHECKBOX) + '</td><td>' + w(name) + '</td><td>' + w('<span class="tag indigo">Agent</span>') + '</td>' +
+      '<td>' + w(status) + '</td><td>' + w(acc) + '</td><td>' + w(esc(emailOf(r.by))) + '</td><td>' + w(r.at) + '</td>' +
+      '<td class="act">' + w('<span class="icon-btn sm">' + ICON.trash + '</span>') + '</td></tr>';
+  }).join('');
+}
+function evaluationsHTML() {
+  return '<div class="slot" id="slot">' + slotHTML() + '</div>' +
+    '<table class="dt runs"><colgroup><col style="width:44px"><col style="width:25%"><col style="width:11%"><col style="width:13%"><col style="width:11%"><col style="width:17%"><col style="width:16%"><col style="width:52px"></colgroup>' +
+    '<thead><tr><th class="cb">' + CHECKBOX + '</th><th>Evaluation name</th><th>Execution mode</th><th>Execution status</th><th>Accuracy</th><th>Created by</th><th>Last updated</th><th></th></tr></thead>' +
+    '<tbody id="runsBody">' + runsRowsHTML() + '</tbody></table>' +
+    '<div class="pager"><span class="pg">' + ICON.chevL + 'Previous</span><span class="pg">Next' + ICON.chevR + '</span><span class="pg-size">15 / page' + ICON.chevD + '</span></div>';
+}
+
+/* Questions tab */
+function codeLines(lines, changed) {
+  return '<div class="code">' + lines.map((l, i) => '<div class="ln' + (changed && changed[i] ? ' chg' : '') + '">' + hl(l) + '</div>').join('') + '</div>';
+}
+function qRowsHTML() {
+  const f = state.qFilter.trim().toLowerCase();
+  const qs = S().currRun.questions.filter(q => !f || (q.text + ' ' + q.note + ' ' + q.gt).toLowerCase().indexOf(f) >= 0);
+  if (!qs.length) return '<tr><td colspan="4" class="empty">No questions match your search.</td></tr>';
+  return qs.map(q => {
+    const lines = q.gt.split('\n');
+    const open = !!state.expanded[q.id];
+    const collapsible = lines.length > 4;
+    const shown = open || !collapsible ? lines : lines.slice(0, 3);
+    const more = collapsible ? '<button class="more" data-act="more" data-id="' + q.id + '">' + (open ? 'Show less' : '... ' + (lines.length - 3) + ' more lines') + '</button>' : '';
+    return '<tr><td><div class="qbox">' + esc(q.text) + '</div></td>' +
+      '<td>' + (q.note ? '<div class="qbox">' + esc(q.note) + '</div>' : '<span class="q-none">-</span>') + '</td>' +
+      '<td><div class="q-code">' + codeLines(shown) + more + '</div></td>' +
+      '<td><div class="row-acts"><span class="icon-btn">' + ICON.trash + '</span><span class="icon-btn">' + ICON.pencil + '</span></div></td></tr>';
+  }).join('');
+}
+function questionsHTML() {
+  return '<div class="q-search">' + ICON.search + '<input id="qSearch" placeholder="Search questions and answers" autocomplete="off" value="' + esc(state.qFilter) + '"></div>' +
+    '<table class="dt qt"><colgroup><col style="width:30%"><col style="width:26%"><col><col style="width:56px"></colgroup>' +
+    '<thead><tr><th>Question</th><th>Evaluation note</th><th>Ground truth SQL answer</th><th></th></tr></thead>' +
+    '<tbody id="qBody">' + qRowsHTML() + '</tbody></table>';
+}
+
+/* Compare evaluations view */
+function filteredRows() { return cmp.sorted.filter(r => state.filter === 'all' || r.status === state.filter); }
+function filtersHTML() {
+  const c = cmp;
+  const chip = (key, label, n) => '<button class="chip' + (state.filter === key ? ' on' : '') + '" data-act="filter" data-filter="' + key + '">' +
+    (key !== 'all' ? '<span class="sw sw-' + cls(key) + '"></span>' : '') + label + '<span class="n">' + n + '</span></button>';
+  const comp = COMPARABLE.filter(k => c.counts[k]).sort((a, b) => PRIORITY[a] - PRIORITY[b]);
+  const nonc = NOT_COMPARABLE.filter(k => c.counts[k]);
+  let html = chip('all', 'All', c.union);
+  if (comp.length) html += '<span class="fsep"></span><span class="flabel">Comparable (' + c.compN + ')</span>' + comp.map(k => chip(k, k, c.counts[k])).join('');
+  if (nonc.length) html += '<span class="fsep"></span><span class="flabel">Not comparable (' + (c.union - c.compN) + ')</span>' + nonc.map(k => chip(k, k, c.counts[k])).join('');
+  return html;
+}
+function cmpRowsHTML() {
+  return filteredRows().map(r => {
+    const q = r.c || r.p;
+    const meta = [];
+    if (r.c && r.c.override) meta.push('<span class="flag">' + ICON.flag + 'Manual override</span>');
+    if (r.status === 'Edited') meta.push('<span class="q-sub">Edited: ' + r.changed.join(', ') + '</span>');
+    if (r.status === 'Not evaluated' && r.c && !r.c.grade) meta.push('<span class="q-sub">Skipped in a partial rerun</span>');
+    return '<tr class="row' + (r.status === 'Regressed' ? ' regressed' : '') + (state.drawerId === r.id ? ' selected' : '') + '" data-act="open-row" data-id="' + r.id + '" tabindex="0">' +
+      '<td><div class="q-text">' + esc(q.text) + '</div>' + (meta.length ? '<div class="q-meta">' + meta.join('') + '</div>' : '') + '</td>' +
+      '<td>' + gradeCell(r.p) + '</td><td>' + gradeCell(r.c) + '</td><td>' + statusTag(r.status) + '</td>' +
+      '<td class="chev">' + ICON.chevR + '</td></tr>';
+  }).join('');
+}
+function compareHTML() {
+  const c = cmp;
+  return '<button class="back" data-act="back">' + ICON.chevL + 'Evaluations</button>' +
+    '<div class="cmp-head"><h2>Compare evaluations</h2><div class="run-pair">' +
+    '<div class="sel"><span class="sel-k">Previous run</span><span>' + c.prev.at + '</span><span class="muted">' + accText(c.repPrev.good, c.repPrev.graded) + '</span>' + ICON.chevD + '</div>' +
+    '<span class="vs">vs</span>' +
+    '<div class="sel"><span class="sel-k">This run</span><span>' + c.curr.at + '</span><span class="muted">' + accText(c.repCurr.good, c.repCurr.graded) + '</span>' + ICON.chevD + '</div>' +
+    '</div></div>' +
+    tilesHTML(c) +
+    '<div class="filters" id="filters">' + filtersHTML() + '</div>' +
+    '<table class="dt cmp"><colgroup><col><col style="width:150px"><col style="width:150px"><col style="width:150px"><col style="width:44px"></colgroup>' +
+    '<thead><tr><th>Question</th><th>Previous run</th><th>This run</th><th>Status</th><th></th></tr></thead>' +
+    '<tbody id="cmpBody">' + cmpRowsHTML() + '</tbody></table>';
+}
+
+/* Shell, space header, toolbar, tabs */
+function renderShell() {
+  $('#gh').innerHTML = '<span class="gh-icon">' + ICON.sidebar + '</span>' +
+    '<div class="brand">' + ICON.logo + '<span class="wordmark">databricks</span></div>' +
+    '<div class="gsearch">' + ICON.search + '<span>Search data, notebooks, recents, and more...</span><kbd>⌘ + P</kbd></div>' +
+    '<div class="gh-right"><span class="trial">Manage Trial</span><span class="ws">workspace' + ICON.chevD + '</span>' +
+    '<span class="genie-btn">' + ICON.genie + '</span><span class="gh-icon">' + ICON.apps + '</span><span class="avatar">' + ME.initial + '</span></div>';
+  const NAV = [['workspace', 'Workspace'], ['recents', 'Recents'], ['catalog', 'Catalog'], ['jobs', 'Jobs & Pipelines'], ['compute', 'Compute'], ['discover', 'Discover'], ['market', 'Marketplace'],
+    'Analytics', ['dash', 'Dashboards'], ['genieNav', 'Genie Agents', 1], ['alerts', 'Alerts'], ['vprep', 'Visual Data Prep'],
+    'Lakehouse', ['sqled', 'SQL Editor'], ['queries', 'Queries'], ['history', 'Query History'], ['wh', 'SQL Warehouses'],
+    'Data Engineering', ['runs', 'Runs'], ['ingest', 'Data Ingestion'],
+    'AI/ML', ['play', 'Playground']];
+  $('#side').innerHTML = '<button class="new-btn">' + ICON.plus + 'New</button>' +
+    NAV.map(n => typeof n === 'string' ? '<div class="nav-h">' + n + '</div>' : '<div class="nav-i' + (n[2] ? ' on' : '') + '">' + ICON[n[0]] + esc(n[1]) + '</div>').join('');
+}
+function renderHeader() {
+  const sc = S();
+  $('#spHead').innerHTML = '<div class="sp-title"><span>' + esc(sc.agent.name) + '</span><span class="sp-sep">/</span><span>Benchmarks</span></div>' +
+    '<div class="sp-actions"><div class="seg"><span class="seg-i">' + ICON.chat + 'Chat</span><span class="seg-i">' + ICON.eye + 'Monitor</span><span class="seg-i on">' + ICON.bars + 'Benchmark</span></div>' +
+    '<span class="icon-btn">' + ICON.edit + '</span><span class="icon-btn">' + ICON.historyLg + '</span>' +
+    '<button class="btn">' + ICON.gear + 'Configure</button>' +
+    '<button class="btn primary" data-act="share">' + ICON.lock + 'Share</button>' +
+    '<span class="icon-btn">' + ICON.kebab + '</span></div>';
+  $('#toolbar').innerHTML = '<button class="btn">Mode: Agent' + ICON.chevD + '</button>' +
+    '<button class="btn">' + ICON.genie + '<span id="genieLabel"></span></button>' +
+    '<button class="btn">' + ICON.plus + 'Add benchmark</button>' +
+    '<span class="split"><button class="btn" id="runBtn" data-act="run"><span class="btn-icon" id="runIcon">' + ICON.playFill + '</span>Run all benchmarks</button>' +
+    '<button class="btn caret" aria-label="More run options">' + ICON.chevD + '</button></span>';
+  updateToolbar();
+}
+function updateToolbar() {
+  $('#genieLabel').textContent = state.view === 'questions' ? 'Improve with Genie' : 'Analyze with Genie';
+  const b = $('#runBtn');
+  b.disabled = state.running || state.ran;
+  b.title = state.ran ? 'No changes since the last run' : '';
+  $('#runIcon').innerHTML = state.running ? '<span class="spin"></span>' : ICON.playFill;
+}
+function renderTabs() {
+  const n = S().currRun.questions.length;
+  $('#tabs').innerHTML = '<button class="tab" data-act="tab" data-tab="evaluations">Evaluations</button>' +
+    '<button class="tab" data-act="tab" data-tab="questions">Questions (' + n + ')</button>';
+  updateTabs();
+}
+function updateTabs() {
+  const active = state.view === 'questions' ? 'questions' : 'evaluations';
+  document.querySelectorAll('#tabs .tab').forEach(t => t.classList.toggle('on', t.dataset.tab === active));
+}
+function viewHTML() {
+  if (state.view === 'questions') return questionsHTML();
+  if (state.view === 'compare') return compareHTML();
+  return evaluationsHTML();
+}
+function renderView(animate) {
+  const v = $('#view');
+  v.innerHTML = viewHTML();
+  if (animate) { v.classList.remove('fade'); reflow(v); v.classList.add('fade'); }
+}
+function setView(view) {
+  if (view === 'compare' && !cmp.prev) return;
+  closeDrawer();
+  const changed = state.view !== view;
+  state.view = view;
+  updateTabs();
+  updateToolbar();
+  $('#main').scrollTop = 0;
+  if (changed) renderView(true);
+  else if (view === 'compare') refreshCompareList();
+}
+
+/* Animated slot (changes strip to progress card to summary card) */
+function setSlot(html) {
+  const slot = $('#slot');
+  if (!slot) return;
+  const from = slot.getBoundingClientRect().height;
+  slot.style.transition = 'none';
+  slot.style.height = from + 'px';
+  slot.style.overflow = 'hidden';
+  slot.innerHTML = html;
+  const inner = slot.firstElementChild;
+  if (inner) inner.classList.add('enter');
+  const to = inner ? inner.getBoundingClientRect().height : 0;
+  reflow(slot);
+  slot.style.transition = 'height 240ms cubic-bezier(.2,.8,.2,1)';
+  slot.style.height = to + 'px';
+  requestAnimationFrame(() => { if (inner) inner.classList.remove('enter'); });
+  clearTimeout(slot._t);
+  slot._t = setTimeout(() => { slot.style.height = ''; slot.style.overflow = ''; slot.style.transition = ''; }, 280);
+}
+
+/* Run all benchmarks */
+function runBenchmark() {
+  if (state.ran || state.running) return;
+  const token = ++runToken;
+  state.running = true;
+  if (state.view !== 'evaluations') setView('evaluations');
+  updateToolbar();
+  state.justStarted = true;
+  const rb = $('#runsBody');
+  if (rb) rb.innerHTML = runsRowsHTML();
+  state.justStarted = false;
+  setSlot(progressHTML());
+  const n = S().currRun.questions.length;
+  const dur = 2100, t0 = performance.now();
+  function frame(t) {
+    if (token !== runToken) return;
+    const p = Math.min(1, (t - t0) / dur);
+    const e = 1 - Math.pow(1 - p, 1.5);
+    const k = Math.min(n, Math.round(e * n));
+    const fill = $('#progFill'), cnt = $('#progCount'), rp = $('#rowProg');
+    if (fill) fill.style.width = (e * 94) + '%';
+    if (cnt) cnt.textContent = k + ' of ' + n + ' questions';
+    if (rp) rp.textContent = k + '/' + n;
+    if (p < 1) { requestAnimationFrame(frame); return; }
+    const txt = $('#progText');
+    if (txt) txt.textContent = S().prevRun ? 'Comparing with the previous run' : 'Recording the first evaluation';
+    if (fill) { fill.style.transition = 'width 420ms ease'; fill.style.width = '100%'; }
+    setTimeout(() => { if (token === runToken) finishRun(); }, 520);
+  }
+  requestAnimationFrame(frame);
+}
+function finishRun() {
+  state.running = false;
+  state.ran = true;
+  state.justRan = true;
+  updateToolbar();
+  if (state.dialog) $('#dialog').innerHTML = shareHTML();
+  if (state.view === 'evaluations') {
+    setSlot(summaryHTML());
+    $('#runsBody').innerHTML = runsRowsHTML();
+  }
+  state.justRan = false;
+}
+
+/* Filters */
+function refreshCompareList() {
+  const f = $('#filters'), body = $('#cmpBody');
+  if (!f || !body) return;
+  f.innerHTML = filtersHTML();
+  body.innerHTML = cmpRowsHTML();
+  body.classList.remove('swap'); reflow(body); body.classList.add('swap');
+}
+function setFilter(f) {
+  if (state.filter === f) f = 'all';
+  state.filter = f;
+  refreshCompareList();
+}
+
+/* Question drawer */
+function sideBySide(a, b, emptyA, emptyB) {
+  let ca = null, cb = null;
+  if (a && b) { const d = diffLines(a.split('\n'), b.split('\n')); ca = d.a; cb = d.b; }
+  return [a ? codeLines(a.split('\n'), ca) : '<div class="code empty">' + emptyA + '</div>', b ? codeLines(b.split('\n'), cb) : '<div class="code empty">' + emptyB + '</div>'];
+}
+function gradeBox(q, runWord) {
+  if (!q) return '<div class="gbox"><div class="g-row"><span class="g-k">Automated grade</span><span class="grade none">Not in ' + runWord + '</span></div></div>';
+  return '<div class="gbox ' + (q.grade ? q.grade.toLowerCase() : '') + '"><div class="g-row"><span class="g-k">Automated grade</span>' + gradeBadge(q.grade) + '</div>' +
+    (q.reason ? '<p>' + esc(q.reason) + '</p>' : '') + '</div>';
+}
+function notComparableReason(r) {
+  if (r.status === 'Added') return 'Added in this run.';
+  if (r.status === 'Removed') return 'Removed in this run.';
+  if (r.status === 'Edited') return 'Edited since the previous run: ' + r.changed.join(', ') + '.';
+  return !r.c.grade ? 'Skipped in this partial rerun, so it has no automated grade.' : 'No automated grade in the previous run.';
+}
+function drawerHTML(r, idx, total) {
+  const c = cmp, q = r.c || r.p;
+  const head = statusTag(r.status) + '<span class="dr-pos">Question ' + (idx + 1) + ' of ' + total + (state.filter !== 'all' ? ' in ' + state.filter : '') + '</span>' +
+    '<div class="dr-nav"><button class="icon-btn" data-act="prev" aria-label="Previous question"' + (idx <= 0 ? ' disabled' : '') + '>' + ICON.up + '</button>' +
+    '<button class="icon-btn" data-act="next" aria-label="Next question"' + (idx >= total - 1 ? ' disabled' : '') + '>' + ICON.down + '</button>' +
+    '<button class="icon-btn" data-act="close-drawer" aria-label="Close">' + ICON.x + '</button></div>';
+
+  let body = '<h3 class="dr-q">' + esc(q.text) + '</h3>';
+  if (r.c && r.c.override) body += '<div class="dr-flags"><span class="flag">' + ICON.flag + 'Manual override</span></div>';
+  if (r.changed.indexOf('wording') >= 0) body += '<div class="was">Previous wording: <s>' + esc(r.p.text) + '</s></div>';
+  body += r.comparable
+    ? '<div class="cmp-line yes">' + ICON.check + 'Counts toward comparable accuracy. Wording, ground truth SQL and evaluation note are unchanged.</div>'
+    : '<div class="cmp-line no">' + ICON.minus + 'Not counted in comparable accuracy. ' + notComparableReason(r) + '</div>';
+
+  const noteEdited = r.changed.indexOf('evaluation note') >= 0;
+  body += '<div class="dr-sec"><div class="dr-label">Evaluation note' + (noteEdited ? statusTag('Edited') : '') + '</div>' +
+    '<div class="note-box' + (q.note ? '' : ' none') + '">' + (q.note ? esc(q.note) : 'No evaluation note') + '</div>' +
+    (noteEdited ? '<div class="was">Previous note: ' + (r.p.note ? esc(r.p.note) : 'None') + '</div>' : '') + '</div>';
+
+  if (r.changed.indexOf('ground truth SQL') >= 0) {
+    const g = sideBySide(r.p.gt, r.c.gt);
+    body += '<div class="dr-sec"><div class="dr-label">Ground truth SQL answer' + statusTag('Edited') + '<span class="legend"><i></i>Changed line</span></div>' +
+      '<div class="sbs"><div class="col-head">Previous run</div><div class="col-head">This run</div>' + g[0] + g[1] + '</div></div>';
+  } else {
+    body += '<div class="dr-sec"><div class="dr-label">Ground truth SQL answer</div>' + codeLines(q.gt.split('\n')) + '</div>';
+  }
+
+  const gen = sideBySide(r.p && r.p.sql, r.c && r.c.sql, r.p ? 'Not run' : 'Not in the previous run', r.c ? 'Skipped in this partial rerun' : 'Not in this run');
+  const identical = r.p && r.c && r.p.sql === r.c.sql;
+  body += '<div class="dr-sec"><div class="dr-label">Automated grade and generated SQL' + (identical ? '' : '<span class="legend"><i></i>Changed line</span>') + '</div>' +
+    (identical ? '<div class="same-note">' + ICON.info + 'Generated SQL is identical in both runs.</div>' : '') +
+    '<div class="sbs">' +
+    '<div class="col-head">Previous run <span>' + c.prev.at + '</span></div><div class="col-head">This run <span>' + c.curr.at + '</span></div>' +
+    gradeBox(r.p, 'the previous run') + gradeBox(r.c, 'this run') + gen[0] + gen[1] + '</div></div>';
+
+  if (r.c && r.c.override) {
+    const o = r.c.override;
+    body += '<div class="ov-box"><div class="ov-head">' + ICON.flagMd + 'Manual override ' + gradeBadge(o.grade) + '</div>' +
+      '<p>' + esc(o.by) + ' marked this answer ' + o.grade + ' on ' + esc(o.on) + ': "' + esc(o.note) + '"</p>' +
+      '<p class="muted">Comparable accuracy uses the automated grade (' + r.c.grade + '). The override only changes "With overrides" (' + c.compOvPct + '%).</p></div>';
+  }
+  return { head: head, body: body };
+}
+function renderDrawer(swap) {
+  const r = cmp.rowById[state.drawerId];
+  if (!r) return;
+  const list = filteredRows();
+  let idx = list.findIndex(x => x.id === r.id);
+  const total = idx >= 0 ? list.length : cmp.sorted.length;
+  if (idx < 0) idx = cmp.sorted.findIndex(x => x.id === r.id);
+  const h = drawerHTML(r, idx, total);
+  $('#drawerHead').innerHTML = h.head;
+  const b = $('#drawerBody');
+  b.innerHTML = h.body;
+  b.scrollTop = 0;
+  if (swap) { b.classList.remove('swap'); reflow(b); b.classList.add('swap'); }
+}
+function markSelected() {
+  document.querySelectorAll('tr.row').forEach(tr => tr.classList.toggle('selected', tr.dataset.id === state.drawerId));
+}
+function openDrawer(id) {
+  const wasOpen = !!state.drawerId;
+  state.drawerId = id;
+  renderDrawer(wasOpen);
+  $('#drawer').classList.add('open');
+  $('#drawer').setAttribute('aria-hidden', 'false');
+  $('#drawerBackdrop').classList.add('open');
+  markSelected();
+}
+function closeDrawer() {
+  if (!state.drawerId) return;
+  state.drawerId = null;
+  $('#drawer').classList.remove('open');
+  $('#drawer').setAttribute('aria-hidden', 'true');
+  $('#drawerBackdrop').classList.remove('open');
+  markSelected();
+  const a = document.activeElement;
+  if (a && a.matches && a.matches('tr.row')) a.blur();
+}
+function stepDrawer(d) {
+  const list = filteredRows();
+  const i = list.findIndex(x => x.id === state.drawerId);
+  const n = list[i + d];
+  if (!n) return;
+  openDrawer(n.id);
+  const tr = document.querySelector('tr.row[data-id="' + n.id + '"]');
+  if (tr) tr.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+/* Sharing settings dialog */
+function shareHTML() {
+  const sc = S(), c = cmp;
+  const head = '<div class="dlg-head"><div><h3>Sharing settings</h3><div class="dlg-sub">' + esc(sc.agent.name) + '</div></div>' +
+    '<button class="icon-btn" data-act="close-dialog" aria-label="Close">' + ICON.x + '</button></div>';
+  const field = '<div class="share-row"><div class="share-input"><span class="p-chip">' + ICON.group + esc(sc.group) + ICON.xs + '</span>' +
+    '<span class="ph">Type to add multiple users or groups</span></div><div class="perm">Can run' + ICON.chevD + '</div></div>';
+  const copy = '<button class="link left">' + ICON.link + 'Copy link</button>';
+  let body, foot;
+  if (state.running) {
+    body = field + bannerHTML({ tone: 'info', title: 'Benchmarks running.', body: 'Comparable accuracy and coverage will appear here when the evaluation finishes.' });
+    foot = copy + '<button class="btn" data-act="share-anyway">Share anyway</button><button class="btn primary" disabled><span class="btn-icon"><span class="spin"></span></span>Running benchmarks</button>';
+  } else if (!state.ran) {
+    const ex = sc.prevRun
+      ? { tone: 'info', title: 'Run all benchmarks before you share.', body: 'The latest evaluation is from ' + sc.prevRun.at + '. Run all benchmarks to see comparable accuracy and coverage for the current version.' }
+      : { tone: 'info', title: 'Not evaluated yet.', body: 'Run all benchmarks to see how this agent performs before you share.' };
+    body = field + bannerHTML(ex);
+    foot = copy + '<button class="btn" data-act="share-anyway">Share anyway</button><button class="btn primary" data-act="run-from-share"><span class="btn-icon">' + ICON.playFill + '</span>Run all benchmarks</button>';
+  } else {
+    const reg = c.counts.Regressed;
+    const alert = reg
+      ? '<div class="alert warn"><span class="a-icon">' + ICON.warn + '</span><div class="a-body"><b>' + plural(reg, 'unresolved regression') + '.</b> ' +
+        (reg === 1 ? 'It passed in the last full run and fails now' : 'They passed in the last full run and fail now') + ', with the same wording, ground truth SQL and evaluation note.' +
+        '<ul class="reg-list">' + c.regressedRows.map(r => '<li><span>' + esc(r.c.text) + '</span><span class="rg">' + gradeBadge(r.p.grade) + ICON.arrowR + gradeBadge(r.c.grade) + '</span></li>').join('') + '</ul></div></div>'
+      : bannerHTML(explain(c));
+    body = field +
+      '<div class="sh-label">Latest benchmark evaluation <span>' + c.curr.at + '</span></div>' +
+      '<div class="compact">' + tilesHTML(c) + '</div>' + alert;
+    const review = c.prev && (reg || c.low || c.divergent);
+    foot = copy + (review
+      ? '<button class="btn" data-act="share-anyway">Share anyway</button><button class="btn primary" data-act="review">' + ICON.compare + 'Review in Compare evaluations</button>'
+      : '<button class="btn" data-act="close-dialog">Cancel</button><button class="btn primary" data-act="share-anyway">Share</button>');
+  }
+  return head + '<div class="dlg-body">' + body + '</div><div class="dlg-foot">' + foot + '</div>';
+}
+function openShare() {
+  closeDrawer();
+  $('#dialog').innerHTML = shareHTML();
+  $('#dialogWrap').classList.add('open');
+  state.dialog = true;
+  setTimeout(() => { if (state.dialog) $('#dialog').focus({ preventScroll: true }); }, 30);
+}
+function closeDialog() {
+  if (!state.dialog) return;
+  state.dialog = false;
+  $('#dialogWrap').classList.remove('open');
+}
+
+/* Toast */
+let toastT;
+function toast(msg) {
+  const t = $('#toast');
+  t.innerHTML = ICON.checkToast + '<span>' + esc(msg) + '</span>';
+  t.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+/* Demo controls */
+function renderDemo() {
+  const d = $('#demo');
+  d.className = 'demo' + (state.demoOpen ? ' open' : '') + (state.demoHidden ? ' hidden' : '');
+  d.innerHTML = '<div class="demo-panel" role="group" aria-label="Demo controls">' +
+    '<div class="demo-title">Scenario</div>' +
+    Object.keys(SCENARIOS).map(k => {
+      const s = SCENARIOS[k];
+      return '<button class="demo-opt ' + (state.sc === k ? 'active' : '') + '" data-act="scenario" data-key="' + k + '"><span class="radio"></span>' +
+        '<span class="demo-name"><b>' + k + '</b>' + s.label + '</span><span class="demo-desc">' + s.hint + '</span></button>';
+    }).join('') +
+    '<div class="demo-foot"><button class="btn" data-act="reset">Reset</button><span class="demo-hint">Keys 1 to 4 switch scenarios. Esc closes panels. Shift+D hides these controls.</span></div>' +
+    '</div>' +
+    '<button class="demo-toggle" data-act="demo-toggle">' + ICON.sliders + 'Demo controls<span class="k-badge">' + state.sc + '</span><span class="chevw">' + ICON.chevU + '</span></button>';
+}
+
+/* Scenario switching */
+function setScenario(k, opts) {
+  opts = opts || {};
+  runToken++;
+  closeDrawer();
+  closeDialog();
+  state = freshState(k, state);
+  cmp = compute(S());
+  renderHeader();
+  renderTabs();
+  renderView(false);
+  renderDemo();
+  const page = $('#page');
+  if (opts.animate !== false) { page.classList.remove('fade'); reflow(page); page.classList.add('fade'); }
+  $('#main').scrollTop = 0;
+  if (location.hash.replace('#', '').toUpperCase() !== k) {
+    try { history.replaceState(null, '', '#' + k); } catch (e) { try { location.replace('#' + k); } catch (e2) { /* ignore */ } }
+  }
+}
+
+/* Events */
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el || el.disabled) return;
+  const act = el.dataset.act;
+  switch (act) {
+    case 'tab': setView(el.dataset.tab); break;
+    case 'run': runBenchmark(); break;
+    case 'share': openShare(); break;
+    case 'compare': state.filter = el.dataset.filter || 'all'; setView('compare'); break;
+    case 'back': setView('evaluations'); break;
+    case 'filter': setFilter(el.dataset.filter); break;
+    case 'open-row': openDrawer(el.dataset.id); break;
+    case 'close-drawer': closeDrawer(); break;
+    case 'prev': stepDrawer(-1); break;
+    case 'next': stepDrawer(1); break;
+    case 'more': state.expanded[el.dataset.id] = !state.expanded[el.dataset.id]; $('#qBody').innerHTML = qRowsHTML(); break;
+    case 'close-dialog': closeDialog(); break;
+    case 'share-anyway': closeDialog(); toast('Shared ' + S().agent.name + ' with ' + S().group); break;
+    case 'review':
+      closeDialog();
+      state.filter = cmp.counts.Regressed ? 'Regressed' : 'all';
+      if (state.view === 'compare') refreshCompareList(); else setView('compare');
+      break;
+    case 'run-from-share': closeDialog(); runBenchmark(); break;
+    case 'scenario': setScenario(el.dataset.key); break;
+    case 'reset': setScenario(state.sc); break;
+    case 'demo-toggle': state.demoOpen = !state.demoOpen; $('#demo').classList.toggle('open', state.demoOpen); break;
+  }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'qSearch') { state.qFilter = e.target.value; $('#qBody').innerHTML = qRowsHTML(); }
+});
+$('#dialogWrap').addEventListener('mousedown', e => { if (e.target.id === 'dialogWrap') closeDialog(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (state.dialog) closeDialog();
+    else if (state.drawerId) closeDrawer();
+    else if (state.demoOpen) { state.demoOpen = false; $('#demo').classList.remove('open'); }
+    return;
+  }
+  if (e.target.matches && e.target.matches('input, textarea')) return;
+  if (e.shiftKey && (e.key === 'D' || e.key === 'd')) {
+    state.demoHidden = !state.demoHidden;
+    $('#demo').classList.toggle('hidden', state.demoHidden);
+    return;
+  }
+  const SC_KEYS = { '1': 'A', '2': 'B', '3': 'C', '4': 'D' };
+  if (SC_KEYS[e.key] && !e.metaKey && !e.ctrlKey && !e.altKey) { setScenario(SC_KEYS[e.key]); return; }
+  if (state.drawerId && !state.dialog) {
+    if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); stepDrawer(1); return; }
+    if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); stepDrawer(-1); return; }
+  }
+  if (e.key === 'Enter' && e.target.matches && e.target.matches('tr.row')) openDrawer(e.target.dataset.id);
+});
+window.addEventListener('hashchange', () => {
+  const k = location.hash.replace('#', '').toUpperCase();
+  if (SCENARIOS[k] && k !== state.sc) setScenario(k);
+});
+
+/* Boot */
+const initial = location.hash.replace('#', '').toUpperCase();
+state = freshState(SCENARIOS[initial] ? initial : 'A');
+renderShell();
+setScenario(state.sc, { animate: false });
+
+/* Exposed for automated checks only */
+window.__proto = { compute: compute, explain: explain, SCENARIOS: SCENARIOS, get state() { return state; }, get cmp() { return cmp; } };
+})();
+</script>
+</body>
+</html>
